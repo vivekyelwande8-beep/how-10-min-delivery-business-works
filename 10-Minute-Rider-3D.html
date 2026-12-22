@@ -1,0 +1,1405 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>10-Minute Rider 3D</title>
+<meta name="description" content="A 3D delivery-rider simulation: learn how distance, batching and waiting decide if a quick-commerce rider and the app make money.">
+<style>
+/* ===== THEME TOKENS (bold, punchy: thick borders, hard shadows, one lime accent) ===== */
+:root{--accent:#d6ff1f;--onaccent:#000;--bg:#f4f1e8;--card:#fff;--ink:#111;--line:#111;--mute:#3d3d3d;--ok:#0a6b2a;--bad:#c4161c;--warn:#9a4d00;--ringbg:#e4e1d6;--shadow:4px 4px 0 var(--line)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#101010;--card:#1c1c1c;--ink:#f5f5f0;--line:#f5f5f0;--mute:#cfcfc6;--ok:#79ffa3;--bad:#ff8080;--warn:#ffb454;--ringbg:#3a3a3a}}
+:root[data-theme="dark"]{--bg:#101010;--card:#1c1c1c;--ink:#f5f5f0;--line:#f5f5f0;--mute:#cfcfc6;--ok:#79ffa3;--bad:#ff8080;--warn:#ffb454;--ringbg:#3a3a3a}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;overflow:hidden;background:var(--bg);color:var(--ink);font:700 14px/1.35 system-ui,-apple-system,"Segoe UI","Noto Sans Devanagari","Nirmala UI","Mangal",Roboto,sans-serif;-webkit-text-size-adjust:100%}
+button,select,input{font:inherit;color:inherit}
+.btn{min-height:44px;min-width:44px;padding:0 10px;border:3px solid var(--line);background:var(--card);color:var(--ink);font-weight:800;font-size:14px;border-radius:10px;box-shadow:var(--shadow);cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:6px}
+.btn:active{transform:translate(3px,3px);box-shadow:1px 1px 0 var(--line)}
+.btn.pri{background:var(--accent);color:var(--onaccent)}
+.btn[disabled]{opacity:.45;cursor:not-allowed}
+:focus-visible{outline:3px solid var(--ink);outline-offset:2px}
+select.btn{appearance:auto;padding:0 6px}
+.mute{color:var(--mute)}
+/* ===== LAYOUT: narrow = column (top HUD / map / sheet); wide = map + side panel ===== */
+#app{height:100dvh;display:flex;flex-direction:column}
+#side{display:contents}
+#top{order:1;background:var(--card);border-bottom:3px solid var(--line);padding:5px 8px;display:flex;flex-direction:column;gap:5px;position:relative;z-index:5}
+#stage{order:2;flex:1;min-height:0;position:relative;overflow:hidden;touch-action:none;background:#8fd3ff}
+#sheet{order:3;background:var(--card);border-top:3px solid var(--line);position:relative;z-index:6}
+#stage canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+.row{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.title{font-weight:900;font-size:16px;letter-spacing:.3px;text-transform:uppercase;display:none}
+.title b{background:var(--accent);color:#000;padding:1px 6px;border:2px solid var(--line);border-radius:6px}
+.spacer{flex:1}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip{border:2px solid var(--line);border-radius:8px;padding:1px 6px;background:var(--card);white-space:nowrap}
+.chip.hot{background:var(--accent);color:#000}
+.chip b{font-weight:900}
+.bad{color:var(--bad)} .ok{color:var(--ok)} .warn{color:var(--warn)}
+.bar{height:14px;border:2px solid var(--line);border-radius:8px;background:var(--ringbg);overflow:hidden;flex:1;min-width:80px}
+.bar i{display:block;height:100%;width:0;background:var(--accent);border-right:2px solid var(--line)}
+#pace{width:84px;height:44px;accent-color:var(--ink)}
+#formula{display:block;width:100%;text-align:left;border:3px solid var(--line);background:var(--card);border-radius:10px;padding:2px 8px;line-height:1.25;cursor:pointer;box-shadow:var(--shadow);min-height:44px}
+#formula span{display:block;font-weight:700}
+#formula .hd{font-weight:900;text-decoration:underline}
+#banners{display:flex;flex-direction:column;gap:4px}
+.ban{border:3px solid var(--line);border-radius:10px;padding:4px 8px;background:var(--accent);color:#000;font-weight:900}
+.ban.rain{background:#9ec3ff}.ban.closure{background:#ffb454}
+#status{font-weight:800}
+/* sheet */
+#sheetHead{display:flex;gap:6px;align-items:center;padding:6px 8px}
+#sheetHead .sum{flex:1;min-width:0;font-weight:800}
+#sheetBody{position:absolute;bottom:100%;left:0;right:0;max-height:46dvh;overflow:auto;background:var(--card);border-top:3px solid var(--line);padding:8px;display:none}
+#sheet.open #sheetBody{display:block}
+h2,h3{margin:0 0 6px;font-weight:900;text-transform:uppercase;font-size:14px;letter-spacing:.4px}
+#olist{list-style:none;margin:0 0 10px;padding:0;display:flex;flex-direction:column;gap:6px}
+.orow{width:100%;text-align:left;min-height:48px;border:3px solid var(--line);border-radius:10px;background:var(--card);padding:4px 8px;cursor:pointer;display:flex;flex-direction:column;gap:2px;box-shadow:3px 3px 0 var(--line)}
+.orow[aria-pressed="true"]{background:var(--accent);color:#000}
+.orow .l1{font-weight:900}
+.route{border:3px solid var(--line);border-radius:10px;padding:6px 8px;margin-bottom:10px}
+.seg{display:inline-flex;border:3px solid var(--line);border-radius:10px;overflow:hidden}
+.seg button{min-height:44px;border:0;background:var(--card);padding:0 12px;font-weight:900;cursor:pointer}
+.seg button[aria-pressed="true"]{background:var(--accent);color:#000}
+.stop{margin:4px 0}
+/* markers over 3D (HTML so text stays sharp) */
+#markers,#floaters{position:absolute;inset:0;pointer-events:none;overflow:hidden}
+.mk{position:absolute;left:0;top:0;will-change:transform}
+.mk button{position:absolute;left:0;top:0;transform:translate(-50%,-100%);pointer-events:auto;display:flex;flex-direction:column;align-items:center;gap:1px;background:none;border:0;padding:0;cursor:pointer;min-width:48px;min-height:48px}
+.badge{position:absolute;top:-8px;right:-8px;min-width:22px;height:22px;border-radius:11px;background:#000;color:#d6ff1f;border:2px solid #fff;font-size:14px;line-height:18px;text-align:center;font-weight:900}
+.ring{position:relative;width:46px;height:46px;border-radius:50%;border:3px solid var(--line);background:conic-gradient(var(--rc,#2c9f4a) calc(var(--p,100)*1%),var(--ringbg) 0);display:grid;place-items:center;box-shadow:2px 2px 0 var(--line)}
+.ring i{font-style:normal;width:34px;height:34px;border-radius:50%;background:#fff;color:#000;display:grid;place-items:center;font-weight:900;font-size:14px;line-height:1}
+.mk.sel .ring i{background:var(--accent)}
+.pill{background:#000;color:#fff;border:2px solid #fff;border-radius:8px;padding:0 5px;font-weight:800;font-size:14px;line-height:1.25;white-space:nowrap;text-align:center}
+.mk.sel .pill{background:var(--accent);color:#000;border-color:#000}
+.tag{position:absolute;transform:translate(-50%,-50%);background:#c4161c;color:#fff;border:2px solid #fff;border-radius:6px;padding:0 5px;font-weight:900;font-size:14px;white-space:nowrap}
+.tag.cl{background:#ff8a00;color:#000;border-color:#000}
+.flt{position:absolute;left:0;top:0;background:var(--accent);color:#000;border:3px solid #000;border-radius:10px;padding:2px 8px;font-weight:900;font-size:18px;white-space:nowrap;box-shadow:3px 3px 0 #000}
+.flt.late{background:#ffb454}
+#pausedTag{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);background:var(--accent);color:#000;border:4px solid #000;box-shadow:6px 6px 0 #000;padding:8px 18px;font-size:22px;font-weight:900;display:none;pointer-events:none}
+#fly{position:absolute;left:8px;right:8px;top:8px;display:none;gap:8px;align-items:center;z-index:4}
+#fly .btn{pointer-events:auto}
+#cursorInfo{position:absolute;left:8px;bottom:8px;background:var(--card);border:3px solid var(--line);border-radius:8px;padding:2px 8px;display:none;font-weight:800}
+/* modals */
+.modal{position:fixed;inset:0;background:rgba(0,0,0,.6);display:none;align-items:center;justify-content:center;z-index:20;padding:10px}
+.modal.on{display:flex}
+.card{background:var(--card);color:var(--ink);border:4px solid var(--line);box-shadow:8px 8px 0 var(--line);border-radius:14px;padding:14px;max-width:560px;width:100%;max-height:92dvh;overflow:auto}
+.card h1{margin:0 0 8px;font-size:22px;font-weight:900;text-transform:uppercase}
+.card ul,.card ol{margin:6px 0 10px;padding-left:22px}
+.card li{margin:4px 0}
+.stars{font-size:34px;letter-spacing:4px;color:var(--ink)}
+.stars .on{color:#000;background:var(--accent);border:3px solid var(--line);border-radius:8px;padding:0 4px}
+.kv{display:grid;grid-template-columns:1fr auto;gap:2px 10px}
+.kv b{text-align:right}
+.ex{border:3px solid var(--line);border-radius:10px;padding:6px 8px;margin:8px 0}
+.lesson{border:3px solid var(--line);border-left-width:10px;border-radius:10px;padding:6px 8px;margin:6px 0;background:var(--card)}
+#fallbackMsg{display:none;background:#ffb454;color:#000;border-bottom:3px solid #000;padding:6px 10px;font-weight:800}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+/* ===== WIDE: map left, panel right ===== */
+@media (min-width:700px){
+ #app{display:grid;grid-template-columns:1fr 380px;grid-template-rows:100%}
+ #stage{order:0;grid-column:1;height:100dvh}
+ #side{display:flex;flex-direction:column;grid-column:2;min-height:0;border-left:3px solid var(--line);background:var(--card)}
+ #top{order:0;border-bottom:3px solid var(--line)}
+ .title{display:block}
+ #sheet{order:0;flex:1;overflow:auto;border-top:0;display:flex;flex-direction:column}
+ #sheetBody{display:block;position:static;max-height:none;overflow:visible;border:0;order:2}
+ #sheetHead{order:1;border-bottom:3px solid var(--line);position:sticky;top:0;background:var(--card);z-index:2}
+ #sheetToggle{display:none}
+}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+</style>
+</head>
+<body>
+<div id="app">
+ <div id="stage">
+  <canvas id="gl" aria-hidden="true"></canvas>
+  <canvas id="map2d" aria-hidden="true" hidden></canvas>
+  <div id="markers"></div><div id="floaters"></div>
+  <div id="pausedTag" data-i18n="paused">Paused</div>
+  <div id="fly"><button class="btn pri" id="flyStop" data-i18n="stopFly">Stop</button><span id="flyInfo" class="chip"></span></div>
+  <div id="cursorInfo" aria-hidden="true"></div>
+ </div>
+ <div id="side">
+  <header id="top">
+   <div id="fallbackMsg" role="alert"></div>
+   <div class="title"><b>10-Minute</b> Rider 3D</div>
+   <div class="row">
+    <button class="btn" id="bPause" aria-label="Pause" title="Pause">II</button>
+    <button class="btn" id="bRestart" aria-label="Restart" title="Restart">↻</button>
+    <button class="btn" id="bView" aria-label="Map view" title="Map view">🗺</button>
+    <button class="btn" id="bHelp" aria-label="How money works" title="How money works">₹?</button>
+    <span class="spacer"></span>
+    <select class="btn" id="selLang" aria-label="Language"><option value="en">EN</option><option value="mr">मरा</option><option value="hi">हिं</option></select>
+    <button class="btn" id="bTheme" aria-label="Theme" title="Theme">☀/☾</button>
+   </div>
+   <div class="chips" id="stats">
+    <span class="chip hot"><span data-i18n="sEarn">Earned</span> <b id="vEarn">₹0</b></span>
+    <span class="chip"><span data-i18n="sOnTime">On-time</span> <b id="vOnTime">—</b></span>
+    <span class="chip"><span data-i18n="sKm">Ridden</span> <b id="vKm">0.0 km</b></span>
+    <span class="chip"><span data-i18n="sIdle">Idle</span> <b id="vIdle">0:00</b></span>
+    <span class="chip"><span data-i18n="sProfit">App ₹/order</span> <b id="vProfit">—</b></span>
+   </div>
+   <div class="row">
+    <span id="vClock" class="chip" aria-live="off">0:00</span>
+    <div class="bar" role="progressbar" aria-valuemin="0" aria-valuemax="60" id="barShift"><i id="barFill"></i></div>
+    <label class="row" style="gap:4px;flex-wrap:nowrap"><span class="sr" data-i18n="pace">Pace</span><input type="range" id="pace" min="0.5" max="3" step="0.5" value="1" aria-label="Pace"><b id="vPace">1x</b></label>
+   </div>
+   <button id="formula" aria-label="How money works">
+    <span class="hd" data-i18n="fHead">How money works ▸</span>
+    <span id="f1"></span><span id="f2"></span><span id="f3"></span>
+   </button>
+   <div id="banners" aria-live="polite"></div>
+  </header>
+  <section id="sheet" aria-label="Orders">
+   <div id="sheetHead">
+    <button class="btn" id="sheetToggle" aria-expanded="false"><span data-i18n="ordersBtn">Orders</span> <b id="vCount">0</b> ▴</button>
+    <div class="sum" id="sheetSum"></div>
+    <button class="btn pri" id="bGo" disabled data-i18n="go">GO</button>
+   </div>
+   <div id="sheetBody">
+    <div id="status" class="route" role="status"></div>
+    <h2 data-i18n="batchTitle">Batch &amp; route</h2>
+    <div class="route" id="routeBox"></div>
+    <h2 data-i18n="ordersTitle">Orders</h2>
+    <ul id="olist" aria-label="Orders list"></ul>
+    <p class="mute" id="kbdHelp"></p>
+   </div>
+  </section>
+ </div>
+</div>
+<div class="sr" id="live" aria-live="polite"></div>
+
+<div class="modal on" id="mIntro" role="dialog" aria-modal="true" aria-labelledby="introT"><div class="card">
+ <h1 id="introT">10-Minute Rider 3D</h1>
+ <p data-i18n="introSub"></p>
+ <ol><li data-i18n="intro1"></li><li data-i18n="intro2"></li><li data-i18n="intro3"></li></ol>
+ <p class="mute" data-i18n="intro4"></p>
+ <p class="mute" data-i18n="inventedNote"></p>
+ <div class="row"><button class="btn pri" id="bStart" data-i18n="start">Start shift</button><button class="btn" id="bIntroHelp" data-i18n="howBtn">How money works</button></div>
+</div></div>
+<div class="modal" id="mHelp" role="dialog" aria-modal="true" aria-labelledby="helpT"><div class="card"><div id="helpBody"></div><button class="btn pri" id="bHelpClose" data-i18n="close">Close</button></div></div>
+<div class="modal" id="mEnd" role="dialog" aria-modal="true" aria-labelledby="endT"><div class="card"><div id="endBody"></div></div></div>
+<noscript>This game needs JavaScript.</noscript>
+<!-- Three.js r160 from cdnjs (pinned). If it fails to load, the game falls back to the 2D canvas map. -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/0.160.0/three.min.js" onerror="window.__threeFailed=true"></script>
+<script>
+'use strict';
+/* =====================================================================
+   10-MINUTE RIDER 3D  -  one-file game.
+   Sections: 1 CONFIG, 2 TEXT, 3 STATE, 4 RULES, 5 SCENE BUILD,
+             6 RENDER LOOP, 7 UI AND INPUT.
+   ALL RUPEE FIGURES ARE INVENTED AND FOR ILLUSTRATION ONLY.
+   ===================================================================== */
+
+/* ============================ 1 CONFIG ============================== */
+const CONFIG = {
+  GRID: 8,                 // tiles per side of the neighbourhood
+  TILE_M: 100,             // metres in one tile
+  STORE: [4, 4],           // [x,y] tile of the dark store
+  PARK: [[1, 1], [2, 1]],  // tiles that are the park (no houses)
+  SHIFT_S: 3600,           // game seconds in a shift (60 game minutes)
+  REAL_S_AT_1X: 180,       // real seconds for a shift at 1x pace (3 min)
+  PACE_MIN: 0.5, PACE_MAX: 3, PACE_STEP: 0.5, // pace slider limits
+  DEADLINE_S: 600,         // an order must be delivered within 10:00 of being placed
+  CANCEL_AFTER_LATE_S: 300,// order is cancelled when 5:00 past its deadline (if not yet picked up)
+  MAX_BATCH: 3,            // most orders per trip
+  PACK_S_PER_ORDER: 15,    // game seconds to pack each order at the store
+  DROP_S: 8,               // game seconds spent handing over at a house
+  RIDER_KMH: 12,           // rider speed in town on a clear road (km/h)
+  JAM_FACTOR: 0.5,         // speed multiplier on a traffic-jam tile
+  RAIN_FACTOR: 0.5,        // speed multiplier when it rains (roads 50% slower)
+  JAM_TILES: 5,            // number of jam tiles at a time
+  JAM_EPOCH_S: 480,        // jams reshuffle every 8 game minutes
+  ORDER_MEAN_GAP_S: 100,   // average game seconds between new orders
+  RUSH_RATE: 2,            // orders appear this many times faster in rush hour
+  BASKET_MIN: 150, BASKET_MAX: 800, // basket value range (Rs, invented)
+  ORDER_TILE_COOLDOWN_S: 960, // same house cannot get a new order within this time
+  PAY_BASE: 25,            // Rs base pay per delivery (invented)
+  PAY_PER_100M: 1,         // Rs per 100 m ridden with that order (invented)
+  PAY_ONTIME: 20,          // Rs bonus if delivered on time (invented)
+  LATE_REFUND: 30,         // Rs refund the app pays for a late or cancelled order (invented)
+  SMALL_CART_LIMIT: 300,   // baskets under this pay a small-cart fee
+  SMALL_CART_FEE: 15,      // Rs fee that goes to the app, not the rider (invented)
+  APP_COMMISSION: 0.20,    // app keeps this share of the basket
+  APP_FIXED: 15,           // Rs fixed cost the app pays per order (invented)
+  EVENT_RAIN_S: 360,       // rain lasts this many game seconds
+  EVENT_RUSH_S: 480,       // rush hour length
+  EVENT_CLOSURE_S: 600,    // road closure length
+  EVENT_SLOTS: [[300, 1100], [1300, 2100], [2300, 2900]], // start-time windows, shuffled between events
+  STAR1_DELIVERED: 10,     // star 1: deliver at least this many orders
+  STAR2_ONTIME: 70, STAR2_PROFIT: 10,            // star 2: on-time % and app profit per order (Rs)
+  STAR3_ONTIME: 85, STAR3_PROFIT: 25, STAR3_HOURLY: 350, // star 3: same plus rider Rs per hour
+  SCORE_PER_STAR: 100,     // score = rider Rs + app Rs + this per star
+  TILE_UNITS: 10,          // 3D units per tile
+  FOG_NEAR: 120, FOG_FAR: 330, // 3D fog distances
+  N_AUTOS: 4,              // decorative auto-rickshaws
+  FLY_TILES_PER_S: 1.6,    // replay flythrough speed (slow motion)
+  HOP_S: 0.35,             // reduced-motion: rider hop interval (s)
+  STORAGE_KEY: 'rider3d.v1'
+};
+const N = CONFIG.GRID;
+const SHIFT_REAL = () => CONFIG.REAL_S_AT_1X;
+const GAME_PER_REAL = CONFIG.SHIFT_S / CONFIG.REAL_S_AT_1X; // 20 game s per real s at 1x
+
+/* ============================= 2 TEXT =============================== */
+// {name} placeholders are filled by T(). Digits stay Latin in every language.
+const TEXT = {
+en: {
+ paused:'Paused', start:'Start shift', close:'Close', howBtn:'How money works',
+ introSub:'You are a delivery partner. Deliver every order within 10 minutes of it being placed, and earn money for yourself AND the app.',
+ intro1:'Tap orders on the map (or in the list) to build a batch of up to {max}. Numbered pins show the delivery order.',
+ intro2:'Compare Fastest and Shortest, check the arrival times, then press GO.',
+ intro3:'Long distance, waiting and small baskets lose money. Batch nearby orders!',
+ intro4:'Keyboard: arrows move the cursor, Enter picks an order, G = Go, V = view, P = pause.',
+ inventedNote:'All rupee (₹) figures are invented and for illustration only.',
+ sEarn:'Earned', sOnTime:'On-time', sKm:'Ridden', sIdle:'Idle', sProfit:'App ₹/order',
+ pace:'Pace', fHead:'How money works ▸',
+ f1:'Rider ₹ = {base} + {per} per 100 m + {bonus} if on time',
+ f2:'App ₹ = {pct}% basket + fee − rider − refund − {fixed}',
+ f3:'Late: no bonus, app refunds ₹{refund}. Basket < ₹{limit}: ₹{fee} fee to app. ₹ invented, for illustration only.',
+ ordersBtn:'Orders', ordersTitle:'Orders', batchTitle:'Batch & route', go:'GO', clear:'Clear',
+ noOrders:'No orders yet. They pop up on houses.', batchEmpty:'Pick up to {max} orders to see the route.',
+ inBatch:'in batch, stop {n}', tapAdd:'tap to add', tapRemove:'tap to remove', assigned:'rider has it', loaded:'on the scooter',
+ left:'left', lateBy:'late by', house:'House',
+ fastest:'Fastest', shortest:'Shortest',
+ routeSum:'Ride {out} m + {back} m back (unpaid) · {time}',
+ eta:'Stop {n} ({tile}): arrive in {t}', onTimeTag:'on time, {s} to spare', lateTag:'LATE by {s}',
+ busyFree:'Rider is busy, free in about {t}. You can plan now.',
+ stIdle:'Rider waits at the store.', stToStore:'Rider rides back to the store (unpaid).',
+ stPack:'Packing at the store: {s} s left (waiting is unpaid).', stRide:'Riding to stop {n} ({tile}).', stDrop:'Handing over at {tile}.',
+ summary:'Batch {n}/{max}', summaryNone:'No batch yet',
+ evRain:'Rain: roads 50% slower', evRush:'Rush hour: orders come twice as fast', evClosure:'Road closed at {tile}: rider re-routes',
+ tagJam:'JAM', tagClosed:'CLOSED', evLeft:'{t} left', evStarted:'{name} started',
+ cur:'Cursor {tile}', curOrder:'order ₹{basket}, {m} m', curNone:'no order here', curStore:'dark store', curPark:'park',
+ viewMap:'Map view', viewRide:'Ride view',
+ delivered:'Delivered', cancelled:'Cancelled', cancelTxt:'Order {tile} cancelled (waited too long)',
+ plusLate:'late', newOrder:'New order at {tile}: ₹{basket}',
+ over:'Shift over!', starsTitle:'Stars', rule1:'Deliver at least {n} orders', rule2:'On-time at least {p}% and app profit at least ₹{pr} per order',
+ rule3:'On-time at least {p}%, app profit at least ₹{pr} per order and rider at least ₹{h} per hour',
+ perHour:'Rider earnings per hour', profitOrder:'App profit per order', riderTotal:'Rider earned', appTotal:'App profit total',
+ deliveredN:'Delivered', cancelledN:'Cancelled', onTimeN:'On-time', score:'Score', scoreRule:'Score = rider ₹ + app ₹ + {n} per star',
+ best:'Best score on this device', newBest:'New best!', lessonsTitle:'3 lessons from your shift', replay:'Replay the same orders', route:'Show my route', newShift:'New random shift', run:'Run #{seed}',
+ stopFly:'Stop', flyInfo:'Route flythrough (slow motion)', flyMarkers:'Green = on time, orange = late, grey = cancelled',
+ fallback:'3D is not available on this device, so you get the simple 2D map. The game works the same.',
+ howTitle:'How money works', howRules:['Rider pay = ₹{base} base + ₹{per} per 100 m ridden with that order + ₹{bonus} if on time.',
+  'Late order: no bonus, and the app pays a ₹{refund} refund (a cost).','Basket under ₹{limit}: a ₹{fee} small-cart fee goes to the app, not the rider.',
+  'App profit = {pct}% of basket + fee − rider pay − refund − ₹{fixed} fixed cost.','Riding back to the store is not paid. A cancelled order costs the app the refund and the fixed cost.',
+  'When you carry several orders, each leg of the ride is shared between the orders on board.'],
+ ex1:'Example 1: good order', ex2:'Example 2: bad order',
+ exLine:'Basket ₹{b}, ridden {m} m with this order, {ot}',
+ exOn:'delivered on time', exLate:'delivered late',
+ exRider:'Rider pay = {base} + {dist} + {bon} = ₹{pay}', exApp:'App profit = {com} + {fee} − {pay} − {ref} − {fix} = ₹{prof}',
+ exRiderL:'Rider pay = {base} + {dist} + 0 = ₹{pay}',
+ labelInvented:'All ₹ figures are invented, for illustration only.',
+ lessons:{
+  worst:'Your worst order ({tile}) lost the app ₹{loss}: you rode {km} km for a ₹{basket} basket, so the order lost money. Far trips with small baskets do not pay.',
+  batchGood:'Batching cut your riding by {pct}% compared with taking each order alone ({sav} km saved). One trip, many drops.',
+  batchBad:'Your batches added {pct}% more riding than single trips. Batch orders that are close to each other and on the way.',
+  noBatch:'You mostly rode one order at a time. Batching 2 or 3 nearby orders shares one trip and cuts distance per order.',
+  late:'{n} late stop(s) were the 2nd or 3rd drop in a batch. Put the closest or most urgent order first, and do not add a far order to a trip that is already running late.',
+  empty:'{pct}% of your riding ({km} km) was the unpaid ride back to the store. Choose the next batch near where you finish.',
+  idle:'The rider waited about {min} min at the store (packing takes {pack} s per order). Waiting earns nothing, so queue the next batch before you get back.',
+  rain:'Rain slowed you: about {min} min lost, and {n} rainy order(s) were late. In rain, pick close orders and expect later arrivals.',
+  small:'{n} of your orders had baskets under ₹{limit}. The ₹{fee} fee goes to the app, not to you, and a small basket earns the app very little, so small baskets rarely make money.',
+  cancel:'{n} order(s) were cancelled after waiting too long. Each cost the app ₹{refund} refund + ₹{fixed} fixed cost = ₹{cost}, and nobody got paid.',
+  traffic:'Traffic jams cost about {min} min. Compare Fastest and Shortest before pressing Go: they differ when traffic is on the way.',
+  recipe:'Money recipe: close orders + big basket + on time. Distance adds only ₹{per} per 100 m, but being late loses the ₹{bonus} bonus for you and costs the app a ₹{refund} refund.',
+  fixed:'Every order costs the app ₹{fixed} before rider pay, so a basket under ₹{limit} needs a very short trip to break even.'
+ }},
+mr: {
+ paused:'थांबवले', start:'शिफ्ट सुरू करा', close:'बंद करा', howBtn:'पैसे कसे मिळतात',
+ introSub:'तुम्ही डिलिव्हरी पार्टनर आहात. प्रत्येक ऑर्डर दिल्यापासून १० मिनिटांत पोहोचवा आणि स्वतःसाठी व ॲपसाठी पैसे कमवा.',
+ intro1:'नकाशावर (किंवा यादीत) ऑर्डर दाबून जास्तीत जास्त {max} ची बॅच बनवा. क्रमांकित पिन डिलिव्हरीचा क्रम दाखवतात.',
+ intro2:'सर्वात वेगवान आणि सर्वात लहान मार्गाची तुलना करा, पोहोचण्याच्या वेळा पाहा आणि GO दाबा.',
+ intro3:'लांब अंतर, थांबणे आणि लहान बास्केट यात तोटा होतो. जवळच्या ऑर्डर एकत्र करा!',
+ intro4:'कीबोर्ड: बाण कर्सर हलवतात, Enter ऑर्डर निवडतो, G = Go, V = दृश्य, P = थांबा.',
+ inventedNote:'सर्व रुपयांचे (₹) आकडे काल्पनिक असून फक्त समजण्यासाठी आहेत.',
+ sEarn:'कमाई', sOnTime:'वेळेत', sKm:'प्रवास', sIdle:'रिकामा वेळ', sProfit:'ॲप ₹/ऑर्डर',
+ pace:'गती', fHead:'पैसे कसे मिळतात ▸',
+ f1:'रायडर ₹ = {base} + प्रत्येक १०० मी ला {per} + वेळेत असल्यास {bonus}',
+ f2:'ॲप ₹ = {pct}% बास्केट + फी − रायडर − परतावा − {fixed}',
+ f3:'उशीर: बोनस नाही, ॲप ₹{refund} परत देते. ₹{limit} खालील बास्केट: ₹{fee} फी ॲपला. ₹ काल्पनिक.',
+ ordersBtn:'ऑर्डर', ordersTitle:'ऑर्डर', batchTitle:'बॅच आणि मार्ग', go:'GO', clear:'पुसा',
+ noOrders:'अजून ऑर्डर नाहीत. घरांवर दिसतील.', batchEmpty:'मार्ग पाहण्यासाठी जास्तीत जास्त {max} ऑर्डर निवडा.',
+ inBatch:'बॅचमध्ये, थांबा {n}', tapAdd:'जोडण्यासाठी दाबा', tapRemove:'काढण्यासाठी दाबा', assigned:'रायडरकडे आहे', loaded:'स्कूटरवर आहे',
+ left:'बाकी', lateBy:'उशीर', house:'घर',
+ fastest:'सर्वात वेगवान', shortest:'सर्वात लहान',
+ routeSum:'प्रवास {out} मी + परत {back} मी (बिनपगारी) · {time}',
+ eta:'थांबा {n} ({tile}): {t} मध्ये पोहोचेल', onTimeTag:'वेळेत, {s} शिल्लक', lateTag:'{s} उशीर',
+ busyFree:'रायडर व्यस्त आहे, सुमारे {t} मध्ये मोकळा. आत्ता नियोजन करा.',
+ stIdle:'रायडर स्टोअरवर थांबला आहे.', stToStore:'रायडर स्टोअरकडे परत जात आहे (बिनपगारी).',
+ stPack:'स्टोअरमध्ये पॅकिंग: {s} से बाकी (थांबणे बिनपगारी).', stRide:'थांबा {n} ({tile}) कडे जात आहे.', stDrop:'{tile} येथे ऑर्डर देत आहे.',
+ summary:'बॅच {n}/{max}', summaryNone:'बॅच नाही',
+ evRain:'पाऊस: रस्ते 50% हळू', evRush:'गर्दीची वेळ: ऑर्डर दुप्पट वेगाने येतात', evClosure:'{tile} येथे रस्ता बंद: रायडर मार्ग बदलतो',
+ tagJam:'कोंडी', tagClosed:'बंद', evLeft:'{t} बाकी', evStarted:'{name} सुरू',
+ cur:'कर्सर {tile}', curOrder:'ऑर्डर ₹{basket}, {m} मी', curNone:'येथे ऑर्डर नाही', curStore:'डार्क स्टोअर', curPark:'उद्यान',
+ viewMap:'नकाशा दृश्य', viewRide:'राइड दृश्य',
+ delivered:'पोहोचवली', cancelled:'रद्द', cancelTxt:'ऑर्डर {tile} रद्द (खूप वेळ थांबली)',
+ plusLate:'उशीर', newOrder:'{tile} वर नवी ऑर्डर: ₹{basket}',
+ over:'शिफ्ट संपली!', starsTitle:'तारे', rule1:'किमान {n} ऑर्डर पोहोचवा', rule2:'किमान {p}% वेळेत आणि ॲप नफा प्रति ऑर्डर किमान ₹{pr}',
+ rule3:'किमान {p}% वेळेत, ॲप नफा प्रति ऑर्डर किमान ₹{pr} आणि रायडर किमान ₹{h} प्रति तास',
+ perHour:'रायडरची कमाई प्रति तास', profitOrder:'ॲप नफा प्रति ऑर्डर', riderTotal:'रायडरची कमाई', appTotal:'ॲपचा एकूण नफा',
+ deliveredN:'पोहोचवली', cancelledN:'रद्द', onTimeN:'वेळेत', score:'गुण', scoreRule:'गुण = रायडर ₹ + ॲप ₹ + प्रत्येक ताऱ्याला {n}',
+ best:'या डिव्हाइसवरील सर्वोत्तम गुण', newBest:'नवा विक्रम!', lessonsTitle:'तुमच्या शिफ्टमधून 3 धडे', replay:'त्याच ऑर्डर पुन्हा खेळा', route:'माझा मार्ग दाखवा', newShift:'नवी यादृच्छिक शिफ्ट', run:'रन #{seed}',
+ stopFly:'थांबवा', flyInfo:'मार्ग फेरफटका (स्लो मोशन)', flyMarkers:'हिरवा = वेळेत, केशरी = उशीर, राखाडी = रद्द',
+ fallback:'या डिव्हाइसवर 3D उपलब्ध नाही, म्हणून साधा 2D नकाशा दिला आहे. खेळ तसाच चालतो.',
+ howTitle:'पैसे कसे मिळतात', howRules:['रायडरचे पैसे = ₹{base} मूळ + त्या ऑर्डरसोबत चालवलेल्या प्रत्येक १०० मी ला ₹{per} + वेळेत असल्यास ₹{bonus}.',
+  'उशीर झालेली ऑर्डर: बोनस नाही आणि ॲपला ₹{refund} परतावा द्यावा लागतो (खर्च).','₹{limit} खालील बास्केट: ₹{fee} लहान-कार्ट फी ॲपला मिळते, रायडरला नाही.',
+  'ॲप नफा = बास्केटचे {pct}% + फी − रायडरचे पैसे − परतावा − ₹{fixed} ठरावीक खर्च.','स्टोअरकडे परत येण्याचे पैसे मिळत नाहीत. रद्द ऑर्डरमुळे ॲपला परतावा आणि ठरावीक खर्च बसतो.',
+  'अनेक ऑर्डर नेताना प्रवासाचा प्रत्येक टप्पा गाडीवरील ऑर्डरमध्ये वाटला जातो.'],
+ ex1:'उदाहरण 1: चांगली ऑर्डर', ex2:'उदाहरण 2: वाईट ऑर्डर',
+ exLine:'बास्केट ₹{b}, या ऑर्डरसोबत {m} मी प्रवास, {ot}',
+ exOn:'वेळेत पोहोचवली', exLate:'उशिरा पोहोचवली',
+ exRider:'रायडरचे पैसे = {base} + {dist} + {bon} = ₹{pay}', exApp:'ॲप नफा = {com} + {fee} − {pay} − {ref} − {fix} = ₹{prof}',
+ exRiderL:'रायडरचे पैसे = {base} + {dist} + 0 = ₹{pay}',
+ labelInvented:'सर्व ₹ आकडे काल्पनिक असून फक्त समजण्यासाठी आहेत.',
+ lessons:{
+  worst:'तुमची सर्वात वाईट ऑर्डर ({tile}) ॲपला ₹{loss} तोट्यात गेली: ₹{basket} च्या बास्केटसाठी तुम्ही {km} किमी चालवले, म्हणून ऑर्डरमध्ये तोटा झाला. लांब प्रवास आणि लहान बास्केट परवडत नाही.',
+  batchGood:'बॅचमुळे प्रत्येक ऑर्डर वेगळी नेण्यापेक्षा तुमचा प्रवास {pct}% कमी झाला ({sav} किमी बचत). एक फेरी, अनेक ठिकाणे.',
+  batchBad:'तुमच्या बॅचमुळे एकेक ऑर्डर नेण्यापेक्षा {pct}% जास्त प्रवास झाला. एकमेकांजवळ आणि वाटेवरील ऑर्डरच एकत्र करा.',
+  noBatch:'तुम्ही बहुतेक वेळा एकच ऑर्डर नेली. 2-3 जवळच्या ऑर्डर एकत्र केल्यास एकच फेरी होते आणि प्रति ऑर्डर अंतर कमी होते.',
+  late:'बॅचमधील दुसरा किंवा तिसरा थांबा असलेले {n} थांबे उशिरा झाले. सर्वात जवळची किंवा घाईची ऑर्डर आधी ठेवा आणि आधीच उशीर होत असलेल्या फेरीत लांबची ऑर्डर जोडू नका.',
+  empty:'तुमच्या प्रवासाचा {pct}% भाग ({km} किमी) स्टोअरकडे परत येण्याचा, बिनपगारी होता. जिथे संपवाल तिथे जवळची पुढची बॅच निवडा.',
+  idle:'रायडर स्टोअरवर सुमारे {min} मिनिटे थांबला (पॅकिंगला प्रत्येक ऑर्डरला {pack} से लागतात). थांबण्याचे पैसे मिळत नाहीत, म्हणून परत येण्यापूर्वीच पुढची बॅच ठरवा.',
+  rain:'पावसाने तुम्हाला हळू केले: सुमारे {min} मिनिटे गेली आणि पावसातील {n} ऑर्डर उशिरा झाल्या. पावसात जवळच्या ऑर्डर निवडा आणि उशीर गृहीत धरा.',
+  small:'तुमच्या {n} ऑर्डरच्या बास्केट ₹{limit} खाली होत्या. ₹{fee} फी ॲपला जाते, तुम्हाला नाही, आणि लहान बास्केटमधून ॲपला फार कमी मिळते, म्हणून लहान बास्केट क्वचितच नफा देतात.',
+  cancel:'{n} ऑर्डर खूप वेळ थांबल्याने रद्द झाल्या. प्रत्येकीसाठी ॲपला ₹{refund} परतावा + ₹{fixed} ठरावीक खर्च = ₹{cost} बसला आणि कोणालाच पैसे मिळाले नाहीत.',
+  traffic:'वाहतूक कोंडीने सुमारे {min} मिनिटे घालवली. Go दाबण्यापूर्वी सर्वात वेगवान आणि सर्वात लहान मार्ग पाहा: वाटेत कोंडी असेल तर ते वेगळे असतात.',
+  recipe:'पैसे मिळवण्याचे सूत्र: जवळच्या ऑर्डर + मोठी बास्केट + वेळेत. अंतरामुळे प्रत्येक १०० मी ला फक्त ₹{per} मिळतात, पण उशीर झाल्यास तुमचा ₹{bonus} बोनस जातो आणि ॲपला ₹{refund} परतावा द्यावा लागतो.',
+  fixed:'रायडरच्या पैशांआधीच प्रत्येक ऑर्डरला ॲपला ₹{fixed} खर्च येतो, म्हणून ₹{limit} खालील बास्केटला फायदा होण्यासाठी प्रवास खूप लहान हवा.'
+ }},
+hi: {
+ paused:'रुका हुआ', start:'शिफ्ट शुरू करें', close:'बंद करें', howBtn:'पैसे कैसे बनते हैं',
+ introSub:'आप डिलीवरी पार्टनर हैं। हर ऑर्डर आने के 10 मिनट के भीतर पहुँचाइए और अपने तथा ऐप के लिए पैसे कमाइए।',
+ intro1:'नक्शे पर (या सूची में) ऑर्डर दबाकर अधिकतम {max} की बैच बनाइए। नंबर वाली पिन डिलीवरी का क्रम दिखाती हैं।',
+ intro2:'सबसे तेज़ और सबसे छोटे रास्ते की तुलना करें, पहुँचने का समय देखें, फिर GO दबाएँ।',
+ intro3:'लंबी दूरी, इंतज़ार और छोटी टोकरी से घाटा होता है। पास के ऑर्डर साथ में लीजिए!',
+ intro4:'कीबोर्ड: तीर कर्सर चलाते हैं, Enter ऑर्डर चुनता है, G = Go, V = दृश्य, P = रोकें।',
+ inventedNote:'सभी रुपये (₹) के आँकड़े काल्पनिक हैं और केवल समझाने के लिए हैं।',
+ sEarn:'कमाई', sOnTime:'समय पर', sKm:'सफ़र', sIdle:'खाली समय', sProfit:'ऐप ₹/ऑर्डर',
+ pace:'गति', fHead:'पैसे कैसे बनते हैं ▸',
+ f1:'राइडर ₹ = {base} + हर 100 मी पर {per} + समय पर हो तो {bonus}',
+ f2:'ऐप ₹ = {pct}% टोकरी + फ़ीस − राइडर − रिफ़ंड − {fixed}',
+ f3:'देरी: बोनस नहीं, ऐप ₹{refund} लौटाता है। ₹{limit} से कम टोकरी: ₹{fee} फ़ीस ऐप को। ₹ काल्पनिक।',
+ ordersBtn:'ऑर्डर', ordersTitle:'ऑर्डर', batchTitle:'बैच और रास्ता', go:'GO', clear:'हटाएँ',
+ noOrders:'अभी कोई ऑर्डर नहीं। घरों पर आएँगे।', batchEmpty:'रास्ता देखने के लिए अधिकतम {max} ऑर्डर चुनें।',
+ inBatch:'बैच में, स्टॉप {n}', tapAdd:'जोड़ने के लिए दबाएँ', tapRemove:'हटाने के लिए दबाएँ', assigned:'राइडर के पास है', loaded:'स्कूटर पर है',
+ left:'बाकी', lateBy:'देरी', house:'घर',
+ fastest:'सबसे तेज़', shortest:'सबसे छोटा',
+ routeSum:'सफ़र {out} मी + वापसी {back} मी (बिना भुगतान) · {time}',
+ eta:'स्टॉप {n} ({tile}): {t} में पहुँचेगा', onTimeTag:'समय पर, {s} बचे', lateTag:'{s} देरी',
+ busyFree:'राइडर व्यस्त है, लगभग {t} में खाली होगा। अभी योजना बना सकते हैं।',
+ stIdle:'राइडर स्टोर पर इंतज़ार कर रहा है।', stToStore:'राइडर स्टोर लौट रहा है (बिना भुगतान)।',
+ stPack:'स्टोर में पैकिंग: {s} सेक बाकी (इंतज़ार का भुगतान नहीं)।', stRide:'स्टॉप {n} ({tile}) की ओर जा रहा है।', stDrop:'{tile} पर ऑर्डर दे रहा है।',
+ summary:'बैच {n}/{max}', summaryNone:'अभी बैच नहीं',
+ evRain:'बारिश: सड़कें 50% धीमी', evRush:'भीड़ का समय: ऑर्डर दुगुनी तेज़ी से आते हैं', evClosure:'{tile} पर सड़क बंद: राइडर रास्ता बदलता है',
+ tagJam:'जाम', tagClosed:'बंद', evLeft:'{t} बाकी', evStarted:'{name} शुरू',
+ cur:'कर्सर {tile}', curOrder:'ऑर्डर ₹{basket}, {m} मी', curNone:'यहाँ ऑर्डर नहीं', curStore:'डार्क स्टोर', curPark:'पार्क',
+ viewMap:'नक्शा दृश्य', viewRide:'राइड दृश्य',
+ delivered:'पहुँचाया', cancelled:'रद्द', cancelTxt:'ऑर्डर {tile} रद्द (बहुत देर इंतज़ार)',
+ plusLate:'देरी', newOrder:'{tile} पर नया ऑर्डर: ₹{basket}',
+ over:'शिफ्ट खत्म!', starsTitle:'सितारे', rule1:'कम से कम {n} ऑर्डर पहुँचाएँ', rule2:'कम से कम {p}% समय पर और ऐप का मुनाफ़ा प्रति ऑर्डर कम से कम ₹{pr}',
+ rule3:'कम से कम {p}% समय पर, ऐप का मुनाफ़ा प्रति ऑर्डर कम से कम ₹{pr} और राइडर कम से कम ₹{h} प्रति घंटा',
+ perHour:'राइडर की कमाई प्रति घंटा', profitOrder:'ऐप का मुनाफ़ा प्रति ऑर्डर', riderTotal:'राइडर की कमाई', appTotal:'ऐप का कुल मुनाफ़ा',
+ deliveredN:'पहुँचाए', cancelledN:'रद्द', onTimeN:'समय पर', score:'स्कोर', scoreRule:'स्कोर = राइडर ₹ + ऐप ₹ + हर सितारे पर {n}',
+ best:'इस डिवाइस पर सबसे अच्छा स्कोर', newBest:'नया रिकॉर्ड!', lessonsTitle:'आपकी शिफ्ट से 3 सबक', replay:'वही ऑर्डर फिर खेलें', route:'मेरा रास्ता दिखाएँ', newShift:'नई रैंडम शिफ्ट', run:'रन #{seed}',
+ stopFly:'रोकें', flyInfo:'रास्ते की सैर (स्लो मोशन)', flyMarkers:'हरा = समय पर, नारंगी = देरी, स्लेटी = रद्द',
+ fallback:'इस डिवाइस पर 3D उपलब्ध नहीं है, इसलिए सादा 2D नक्शा दिया गया है। खेल वैसे ही चलता है।',
+ howTitle:'पैसे कैसे बनते हैं', howRules:['राइडर का भुगतान = ₹{base} आधार + उस ऑर्डर के साथ चले हर 100 मी पर ₹{per} + समय पर हो तो ₹{bonus}।',
+  'देर से आया ऑर्डर: बोनस नहीं, और ऐप को ₹{refund} रिफ़ंड देना पड़ता है (खर्च)।','₹{limit} से कम टोकरी: ₹{fee} छोटी-टोकरी फ़ीस ऐप को मिलती है, राइडर को नहीं।',
+  'ऐप का मुनाफ़ा = टोकरी का {pct}% + फ़ीस − राइडर का भुगतान − रिफ़ंड − ₹{fixed} तय खर्च।','स्टोर लौटने का भुगतान नहीं मिलता। रद्द ऑर्डर पर ऐप को रिफ़ंड और तय खर्च लगता है।',
+  'कई ऑर्डर साथ ले जाने पर सफ़र का हर हिस्सा गाड़ी पर मौजूद ऑर्डरों में बाँटा जाता है।'],
+ ex1:'उदाहरण 1: अच्छा ऑर्डर', ex2:'उदाहरण 2: खराब ऑर्डर',
+ exLine:'टोकरी ₹{b}, इस ऑर्डर के साथ {m} मी सफ़र, {ot}',
+ exOn:'समय पर पहुँचाया', exLate:'देर से पहुँचाया',
+ exRider:'राइडर का भुगतान = {base} + {dist} + {bon} = ₹{pay}', exApp:'ऐप का मुनाफ़ा = {com} + {fee} − {pay} − {ref} − {fix} = ₹{prof}',
+ exRiderL:'राइडर का भुगतान = {base} + {dist} + 0 = ₹{pay}',
+ labelInvented:'सभी ₹ के आँकड़े काल्पनिक हैं और केवल समझाने के लिए हैं।',
+ lessons:{
+  worst:'आपका सबसे खराब ऑर्डर ({tile}) ऐप को ₹{loss} के घाटे में पड़ा: ₹{basket} की टोकरी के लिए आपने {km} किमी चलाया, इसलिए ऑर्डर में घाटा हुआ। लंबा सफ़र और छोटी टोकरी नहीं पुसाती।',
+  batchGood:'बैच बनाने से हर ऑर्डर अलग ले जाने की तुलना में आपका सफ़र {pct}% कम हुआ ({sav} किमी की बचत)। एक फेरा, कई जगह।',
+  batchBad:'आपकी बैच से अलग-अलग फेरों की तुलना में {pct}% ज़्यादा सफ़र हुआ। एक-दूसरे के पास और रास्ते वाले ऑर्डर ही साथ लें।',
+  noBatch:'आपने ज़्यादातर एक-एक ऑर्डर ही ले जाया। 2-3 पास के ऑर्डर साथ लेने से एक ही फेरा लगता है और प्रति ऑर्डर दूरी घटती है।',
+  late:'बैच में दूसरे या तीसरे स्टॉप वाले {n} स्टॉप देर से हुए। सबसे पास या सबसे जल्दी वाला ऑर्डर पहले रखें और जिस फेरे में पहले से देर हो रही हो उसमें दूर का ऑर्डर न जोड़ें।',
+  empty:'आपके सफ़र का {pct}% हिस्सा ({km} किमी) स्टोर लौटने का था, जिसका भुगतान नहीं मिलता। जहाँ खत्म करें, उसके पास की अगली बैच चुनें।',
+  idle:'राइडर स्टोर पर लगभग {min} मिनट रुका (पैकिंग में हर ऑर्डर के {pack} सेक लगते हैं)। इंतज़ार से कमाई नहीं होती, इसलिए लौटने से पहले ही अगली बैच तय करें।',
+  rain:'बारिश ने आपको धीमा किया: लगभग {min} मिनट गए और बारिश वाले {n} ऑर्डर देर से हुए। बारिश में पास के ऑर्डर चुनें और देरी मानकर चलें।',
+  small:'आपके {n} ऑर्डर की टोकरी ₹{limit} से कम थी। ₹{fee} फ़ीस ऐप को जाती है, आपको नहीं, और छोटी टोकरी से ऐप को बहुत कम मिलता है, इसलिए छोटी टोकरी से शायद ही मुनाफ़ा होता है।',
+  cancel:'{n} ऑर्डर बहुत देर इंतज़ार के कारण रद्द हुए। हर एक पर ऐप को ₹{refund} रिफ़ंड + ₹{fixed} तय खर्च = ₹{cost} लगा और किसी को भुगतान नहीं मिला।',
+  traffic:'ट्रैफ़िक जाम में लगभग {min} मिनट गए। Go दबाने से पहले सबसे तेज़ और सबसे छोटा रास्ता देखें: रास्ते में जाम हो तो वे अलग होते हैं।',
+  recipe:'पैसे का फ़ॉर्मूला: पास के ऑर्डर + बड़ी टोकरी + समय पर। दूरी से हर 100 मी पर सिर्फ़ ₹{per} मिलता है, लेकिन देरी से आपका ₹{bonus} बोनस जाता है और ऐप को ₹{refund} रिफ़ंड देना पड़ता है।',
+  fixed:'राइडर के भुगतान से पहले ही हर ऑर्डर पर ऐप का ₹{fixed} खर्च होता है, इसलिए ₹{limit} से कम टोकरी में फ़ायदे के लिए सफ़र बहुत छोटा होना चाहिए।'
+ }}
+};
+let LANG = 'en';
+/** Translate key with {param} substitution. Falls back to English. */
+function T(key, p) {
+  let s = (TEXT[LANG] && TEXT[LANG][key] !== undefined) ? TEXT[LANG][key] : TEXT.en[key];
+  if (s === undefined) return key;
+  if (typeof s !== 'string') return s;
+  return p ? s.replace(/\{(\w+)\}/g, (m, k) => (p[k] !== undefined ? p[k] : m)) : s;
+}
+/** Config numbers used in formula text. */
+function cfgParams() {
+  const C = CONFIG;
+  return { base: C.PAY_BASE, per: C.PAY_PER_100M, bonus: C.PAY_ONTIME, pct: Math.round(C.APP_COMMISSION * 100), fixed: C.APP_FIXED,
+    refund: C.LATE_REFUND, limit: C.SMALL_CART_LIMIT, fee: C.SMALL_CART_FEE, max: C.MAX_BATCH, pack: C.PACK_S_PER_ORDER, cost: C.LATE_REFUND + C.APP_FIXED, n: C.SCORE_PER_STAR };
+}
+
+/* ====================== 3 STATE  +  4 RULES ========================= */
+/* Everything in this section is plain JavaScript with NO 3D or DOM code,
+   so the same rules can drive the 3D view, the 2D fallback or a test. */
+
+// ---- helpers: seeded random, tiles ----
+function mulberry32(a) { return function () { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+const idx = (x, y) => y * N + x;
+const tx_ = i => i % N, ty_ = i => (i / N) | 0;
+const tileName = i => String.fromCharCode(65 + tx_(i)) + (ty_(i) + 1);
+const STORE_IDX = idx(CONFIG.STORE[0], CONFIG.STORE[1]);
+const PARK_IDX = new Set(CONFIG.PARK.map(p => idx(p[0], p[1])));
+const DIRS = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+const fmtT = s => { s = Math.max(0, Math.round(s)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
+const fmtSigned = s => (s < 0 ? '-' : '') + fmtT(Math.abs(s));
+
+// ---- 3 STATE ----
+let S = null; // the whole game state, replaced by newGame()
+
+/** Create a fresh game from a seed (same seed = same orders, events and layout). */
+function newGame(seed) {
+  const world = makeWorld(seed);
+  S = {
+    seed, world, sched: world.sched, t: 0, over: false, started: false, paused: true, pace: 1,
+    orders: [], nextOrder: 0, batch: [], mode: 'fast', flags: { rain: false, rush: false, closure: false },
+    env: null, envKey: '', evq: [], ver: 0,
+    rider: { at: STORE_IDX, seg: null, path: [], state: 'idle', job: null, packT: 0, dropT: 0, stopQ: [], retBatch: null },
+    stats: { earn: 0, delivered: 0, onTime: 0, late: 0, cancelled: 0, km: 0, idle: 0, app: 0, retM: 0, outM: 0, rainLost: 0, jamLost: 0, batches: [] },
+    trail: [{ x: CONFIG.STORE[0], y: CONFIG.STORE[1], t: 0, k: 's' }], nextId: 1, results: null
+  };
+  S.env = envAt(0); S.envKey = envKeyOf(S.env);
+  return S;
+}
+
+// ---- 4 RULES: world layout and schedule (seeded) ----
+function makeWorld(seed) {
+  const r = mulberry32(seed * 2654435761 >>> 0);
+  const houses = [], lots = [], shopsLeft = { n: 6 };
+  const orderQuad = [];
+  for (let i = 0; i < N * N; i++) {
+    const isStore = i === STORE_IDX, isPark = PARK_IDX.has(i);
+    const q = (r() * 4) | 0; orderQuad[i] = q;
+    const L = [];
+    for (let k = 0; k < 4; k++) {
+      let type;
+      if (isPark) type = r() < 0.3 ? 'parkEmpty' : 'parkTree';
+      else if (isStore) type = k === 0 ? 'store' : k === 1 ? 'bay' : (r() < 0.5 ? 'tree' : 'empty');
+      else if (k === q) type = 'house';
+      else { const u = r(); type = u < 0.38 ? 'decor' : u < 0.62 ? 'tree' : (u < 0.7 && shopsLeft.n > 0) ? (shopsLeft.n--, 'shop') : 'empty'; }
+      L.push({ type, h: 1.5 + r() * 1.9, color: (r() * 8) | 0, tank: r() < 0.7, rot: (r() * 4 | 0) * Math.PI / 2 });
+    }
+    lots.push(L);
+    if (!isStore && !isPark) houses.push(i);
+  }
+  const sched = makeSchedule(seed, houses);
+  return { seed, lots, houses, orderQuad, sched };
+}
+
+function makeSchedule(seed, houses) {
+  const C = CONFIG, r = mulberry32(seed * 7919 + 13);
+  // events: shuffle three slots between the three events
+  const slots = C.EVENT_SLOTS.slice();
+  for (let i = slots.length - 1; i > 0; i--) { const j = (r() * (i + 1)) | 0; [slots[i], slots[j]] = [slots[j], slots[i]]; }
+  const dur = { rain: C.EVENT_RAIN_S, rush: C.EVENT_RUSH_S, closure: C.EVENT_CLOSURE_S };
+  const events = {}; ['rain', 'rush', 'closure'].forEach((n, k) => { const s = slots[k]; const st = Math.round(s[0] + r() * (s[1] - s[0])); events[n] = { start: st, end: st + dur[n] }; });
+  // orders (rush hour = shorter gaps)
+  const orders = [], last = {}; let t = 6;
+  while (t < C.SHIFT_S - 30) {
+    let tile = -1;
+    for (let a = 0; a < 30; a++) { const c = houses[(r() * houses.length) | 0]; if (last[c] === undefined || t - last[c] > C.ORDER_TILE_COOLDOWN_S) { tile = c; break; } }
+    if (tile < 0) tile = houses[(r() * houses.length) | 0];
+    last[tile] = t;
+    const basket = C.BASKET_MIN + 10 * Math.floor(r() * ((C.BASKET_MAX - C.BASKET_MIN) / 10 + 1));
+    orders.push({ t, tile, basket });
+    const rush = t >= events.rush.start && t < events.rush.end;
+    t += C.ORDER_MEAN_GAP_S * (0.5 + r()) / (rush ? C.RUSH_RATE : 1);
+  }
+  // closure tile: not the store, no order active during the closure, and the map stays connected
+  const ev = events.closure, cand = [];
+  for (let i = 0; i < N * N; i++) {
+    if (i === STORE_IDX) continue;
+    if (orders.some(o => o.tile === i && o.t < ev.end && o.t + C.DEADLINE_S + C.CANCEL_AFTER_LATE_S > ev.start)) continue;
+    if (!connectedWithout(i)) continue;
+    cand.push(i);
+  }
+  ev.tile = cand.length ? cand[(r() * cand.length) | 0] : houses[0];
+  return { events, orders, jamSeed: seed * 31 + 7 };
+}
+function connectedWithout(closed) {
+  const seen = new Set([STORE_IDX]), q = [STORE_IDX];
+  while (q.length) { const c = q.pop(); for (const d of DIRS) { const x = tx_(c) + d[0], y = ty_(c) + d[1]; if (x < 0 || y < 0 || x >= N || y >= N) continue; const n = idx(x, y); if (n === closed || seen.has(n)) continue; seen.add(n); q.push(n); } }
+  return seen.size === N * N - 1;
+}
+
+// ---- 4 RULES: environment (rain, jams, closure) ----
+function eventActive(name, t) { const e = S.sched.events[name]; return t >= e.start && t < e.end; }
+function jamSet(epoch, closed) {
+  const r = mulberry32(S.sched.jamSeed + epoch * 1013), set = new Set(); let guard = 0;
+  while (set.size < CONFIG.JAM_TILES && guard++ < 200) { const c = (r() * N * N) | 0; if (c !== STORE_IDX && c !== closed) set.add(c); }
+  return set;
+}
+function envAt(t) {
+  const closed = eventActive('closure', t) ? S.sched.events.closure.tile : -1;
+  const epoch = Math.floor(t / CONFIG.JAM_EPOCH_S);
+  return { rain: eventActive('rain', t), rush: eventActive('rush', t), closed, jam: jamSet(epoch, closed), epoch };
+}
+const envKeyOf = e => e.epoch + '|' + e.closed + '|' + e.rain;
+/** metres per second on a tile under an environment */
+function tileSpeed(env, i) { return CONFIG.RIDER_KMH / 3.6 * (env.jam.has(i) ? CONFIG.JAM_FACTOR : 1) * (env.rain ? CONFIG.RAIN_FACTOR : 1); }
+
+// ---- 4 RULES: routing ----
+/** Dijkstra on the 8x8 grid. mode 'fast' = least time, 'short' = least distance (ties are NOT broken by traffic). */
+function findPath(env, from, to, mode) {
+  if (from === to) return [];
+  const M = N * N, dist = new Array(M).fill(Infinity), prev = new Array(M).fill(-1), done = new Array(M).fill(false);
+  dist[from] = 0;
+  for (let it = 0; it < M; it++) {
+    let u = -1, b = Infinity;
+    for (let i = 0; i < M; i++) if (!done[i] && dist[i] < b) { b = dist[i]; u = i; }
+    if (u < 0 || u === to) break;
+    done[u] = true;
+    for (const d of DIRS) {
+      const x = tx_(u) + d[0], y = ty_(u) + d[1]; if (x < 0 || y < 0 || x >= N || y >= N) continue;
+      const v = idx(x, y); if (v === env.closed) continue;
+      const c = mode === 'fast' ? CONFIG.TILE_M / tileSpeed(env, v) : CONFIG.TILE_M;
+      if (dist[u] + c < dist[v] - 1e-9) { dist[v] = dist[u] + c; prev[v] = u; }
+    }
+  }
+  if (prev[to] < 0) return null;
+  const p = []; for (let c = to; c !== from; c = prev[c]) p.push(c);
+  return p.reverse();
+}
+const pathSeconds = (env, p) => p.reduce((s, i) => s + CONFIG.TILE_M / tileSpeed(env, i), 0);
+/** Plan store->stops (and optionally back to endIdx). Returns legs, metres, seconds and arrival seconds per stop (including drop dwell). */
+function planRoute(env, start, stops, mode, endIdx) {
+  let cur = start, t = 0, m = 0; const legs = [], arrivals = [];
+  for (const s of stops) {
+    const p = findPath(env, cur, s, mode) || []; const sec = pathSeconds(env, p);
+    legs.push(p); t += sec; m += p.length * CONFIG.TILE_M; arrivals.push(t); t += CONFIG.DROP_S; cur = s;
+  }
+  let back = [], backM = 0, backS = 0;
+  if (endIdx !== undefined && endIdx !== null) { back = findPath(env, cur, endIdx, 'fast') || []; backM = back.length * CONFIG.TILE_M; backS = pathSeconds(env, back); }
+  return { legs, back, outM: m, backM, outS: t, backS, arrivals };
+}
+/** Distance in metres between tiles (shortest path, current closure). */
+function distM(from, to) { const p = findPath(S.env, from, to, 'short'); return p ? p.length * CONFIG.TILE_M : 0; }
+
+/** When will the rider be free at the store (seconds from now) - used for previews. */
+function riderFree() {
+  const R = S.rider, env = S.env;
+  const segLeft = R.seg ? (1 - R.seg.prog) * CONFIG.TILE_M / tileSpeed(env, R.seg.to) : 0;
+  const anchor = R.seg ? R.seg.to : R.at;
+  if (R.state === 'idle') return 0;
+  if (R.state === 'toStore') return segLeft + pathSeconds(env, findPath(env, anchor, STORE_IDX, 'fast') || []);
+  if (R.state === 'packing') { const stops = R.job.orders.map(o => o.tile); const p = planRoute(env, STORE_IDX, stops, R.job.mode, STORE_IDX); return R.packT + p.outS + p.backS; }
+  const stops = R.stopQ.map(o => o.tile); const p = planRoute(env, anchor, stops, R.job.mode, STORE_IDX);
+  return segLeft + (R.state === 'dropping' ? R.dropT : 0) + p.outS + p.backS;
+}
+/** Route preview for the current batch in a mode. */
+function previewBatch(mode) {
+  const ords = S.batch.map(id => orderById(id)); if (!ords.length) return null;
+  const free = riderFree(), stops = ords.map(o => o.tile), pack = ords.length * CONFIG.PACK_S_PER_ORDER;
+  const p = planRoute(S.env, STORE_IDX, stops, mode, STORE_IDX);
+  const stopsOut = ords.map((o, i) => { const arr = free + pack + p.arrivals[i]; const spare = (o.placedAt + CONFIG.DEADLINE_S) - (S.t + arr); return { order: o, arriveIn: arr, spare, late: spare < 0 }; });
+  return { mode, outM: p.outM, backM: p.backM, seconds: free + pack + p.outS, free, stops: stopsOut, legs: p.legs, back: p.back };
+}
+const orderById = id => S.orders.find(o => o.id === id);
+const activeOrders = () => S.orders.filter(o => o.status === 'open' || o.status === 'assigned' || o.status === 'loaded');
+/** Distance tag: metres from the end of the current batch (or the store) to an order's house. */
+function distanceTag(o) {
+  const bi = S.batch.indexOf(o.id); // orders already in the batch show the leg from the previous stop (or the store)
+  const prev = bi >= 0 ? (bi > 0 ? S.batch[bi - 1] : null) : (S.batch.length ? S.batch[S.batch.length - 1] : null);
+  return distM(prev ? orderById(prev).tile : STORE_IDX, o.tile);
+}
+
+// ---- 4 RULES: money ----
+function orderMoney(basket, rideM, onTime, cancelled) {
+  const C = CONFIG;
+  if (cancelled) return { riderPay: 0, fee: 0, commission: 0, refund: C.LATE_REFUND, fixed: C.APP_FIXED, appProfit: -(C.LATE_REFUND + C.APP_FIXED), distPay: 0, bonus: 0 };
+  const distPay = Math.round(rideM / 100) * C.PAY_PER_100M, bonus = onTime ? C.PAY_ONTIME : 0;
+  const riderPay = C.PAY_BASE + distPay + bonus;
+  const fee = basket < C.SMALL_CART_LIMIT ? C.SMALL_CART_FEE : 0;
+  const commission = Math.round(basket * C.APP_COMMISSION), refund = onTime ? 0 : C.LATE_REFUND;
+  return { riderPay, fee, commission, refund, fixed: C.APP_FIXED, appProfit: commission + fee - riderPay - refund - C.APP_FIXED, distPay, bonus };
+}
+
+// ---- 4 RULES: player commands ----
+function toggleBatch(id) {
+  const o = orderById(id); if (!o || o.status !== 'open' || S.over) return false;
+  const i = S.batch.indexOf(id);
+  if (i >= 0) S.batch.splice(i, 1);
+  else { if (S.batch.length >= CONFIG.MAX_BATCH) return false; S.batch.push(id); }
+  S.ver++; return true;
+}
+function canGo() { return S.started && !S.over && !S.paused && S.batch.length > 0 && !S.rider.job; }
+function go(mode) {
+  if (!canGo()) return false;
+  const R = S.rider, ords = S.batch.map(orderById);
+  ords.forEach((o, i) => { o.status = 'assigned'; o.batchPos = i + 1; o.batchN = ords.length; o.soloM = 2 * distM(STORE_IDX, o.tile); });
+  R.job = { orders: ords, mode: mode || S.mode };
+  S.batch = []; S.ver++;
+  if (R.state === 'idle') { R.state = 'packing'; R.packT = ords.length * CONFIG.PACK_S_PER_ORDER; }
+  S.evq.push({ type: 'go' });
+  return true;
+}
+
+// ---- 4 RULES: simulation step ----
+function resolveCancel(o) {
+  o.status = 'cancelled'; const m = orderMoney(o.basket, 0, false, true); o.money = m; o.resolvedAt = S.t;
+  S.stats.cancelled++; S.stats.app += m.appProfit;
+  const bi = S.batch.indexOf(o.id); if (bi >= 0) { S.batch.splice(bi, 1); S.ver++; }
+  const R = S.rider;
+  if (R.job) { R.job.orders = R.job.orders.filter(x => x !== o); if (!R.job.orders.length) { R.job = null; if (R.state === 'packing') R.state = 'idle'; } }
+  S.evq.push({ type: 'cancel', id: o.id, tile: o.tile });
+}
+function deliver(o) {
+  const late = (S.t - o.placedAt) > CONFIG.DEADLINE_S; o.onTime = !late;
+  const m = orderMoney(o.basket, o.ride, !late, false); o.money = m; o.status = 'delivered'; o.resolvedAt = S.t; o.lateBy = Math.max(0, S.t - o.placedAt - CONFIG.DEADLINE_S);
+  const st = S.stats; st.delivered++; st.earn += m.riderPay; st.app += m.appProfit; if (late) st.late++; else st.onTime++;
+  S.evq.push({ type: 'deliver', id: o.id, tile: o.tile, pay: m.riderPay, onTime: !late });
+}
+/** Advance the rider along its path by dt seconds. Returns true when the path is finished. */
+function moveRider(dt) {
+  const R = S.rider, env = S.env, st = S.stats; let rem = dt;
+  while (rem > 1e-9) {
+    if (!R.seg) { if (!R.path.length) return true; R.seg = { from: R.at, to: R.path.shift(), prog: 0 }; }
+    const sp = tileSpeed(env, R.seg.to), need = (1 - R.seg.prog) * CONFIG.TILE_M / sp, use = Math.min(rem, need);
+    const dm = use * sp; R.seg.prog += dm / CONFIG.TILE_M; rem -= use;
+    st.km += dm / 1000;
+    if (R.state === 'riding') {
+      const on = R.job.orders.filter(o => o.status === 'loaded'); on.forEach(o => { o.ride += dm / on.length; if (env.rain) o.rainTouched = true; });
+      st.outM += dm; R.job.outM += dm;
+      if (env.rain) st.rainLost += use * (1 - CONFIG.RAIN_FACTOR);
+      if (env.jam.has(R.seg.to)) st.jamLost += use * (1 - CONFIG.JAM_FACTOR) * (env.rain ? CONFIG.RAIN_FACTOR : 1);
+    } else if (R.retBatch) { R.retBatch.retM += dm; st.retM += dm; }
+    if (R.seg.prog >= 0.99999) { R.at = R.seg.to; R.seg = null; S.trail.push({ x: tx_(R.at), y: ty_(R.at), t: S.t, k: 'n' }); if (!R.path.length) return true; }
+  }
+  return false;
+}
+function planNext() { // after packing / a drop: go to the next stop or head home
+  const R = S.rider;
+  if (R.stopQ.length) { R.path = findPath(S.env, R.at, R.stopQ[0].tile, R.job.mode) || []; R.state = 'riding'; }
+  else {
+    const j = R.job; R.retBatch = { n: j.orders.length, solo: j.orders.reduce((s, o) => s + o.soloM, 0), outM: j.outM, retM: 0 };
+    S.stats.batches.push(R.retBatch); R.job = null; R.path = findPath(S.env, R.at, STORE_IDX, 'fast') || []; R.state = 'toStore';
+  }
+}
+function replan() { // conditions changed: re-route what remains
+  const R = S.rider; if (R.state !== 'riding' && R.state !== 'toStore') return;
+  if (R.seg && R.seg.to === S.env.closed) { R.seg = { from: R.seg.to, to: R.seg.from, prog: 1 - R.seg.prog }; R.at = R.seg.from; }
+  const anchor = R.seg ? R.seg.to : R.at, target = R.state === 'riding' ? R.stopQ[0].tile : STORE_IDX;
+  R.path = findPath(S.env, anchor, target, R.state === 'riding' ? R.job.mode : 'fast') || [];
+}
+function tick(h) { // one small step of h game seconds
+  const R = S.rider, st = S.stats;
+  S.t += h;
+  // orders appear
+  while (S.nextOrder < S.sched.orders.length && S.sched.orders[S.nextOrder].t <= S.t) {
+    const d = S.sched.orders[S.nextOrder++]; const o = { id: S.nextId++, tile: d.tile, basket: d.basket, placedAt: d.t, status: 'open', ride: 0, batchPos: 0, batchN: 0, soloM: 0, onTime: false, money: null, rainTouched: false };
+    S.orders.push(o); S.evq.push({ type: 'spawn', id: o.id, tile: o.tile, basket: o.basket });
+  }
+  // events and environment
+  for (const n of ['rain', 'rush', 'closure']) { const a = eventActive(n, S.t); if (a !== S.flags[n]) { S.flags[n] = a; S.evq.push({ type: a ? 'evStart' : 'evEnd', name: n }); } }
+  const env = envAt(S.t), key = envKeyOf(env); const changed = key !== S.envKey; S.env = env; S.envKey = key;
+  if (changed) { S.ver++; replan(); }
+  // cancellations (only orders not yet on the scooter)
+  for (const o of S.orders) if ((o.status === 'open' || o.status === 'assigned') && S.t - o.placedAt > CONFIG.DEADLINE_S + CONFIG.CANCEL_AFTER_LATE_S) resolveCancel(o);
+  // rider state machine
+  if (R.state === 'idle') st.idle += h;
+  else if (R.state === 'packing') {
+    st.idle += h; R.packT -= h;
+    if (R.packT <= 0) { R.job.orders.forEach(o => o.status = 'loaded'); R.job.outM = 0; R.stopQ = R.job.orders.slice(); R.path = []; R.at = STORE_IDX; planNext(); }
+  } else if (R.state === 'riding') { if (moveRider(h)) { R.state = 'dropping'; R.dropT = CONFIG.DROP_S; } }
+  else if (R.state === 'dropping') {
+    R.dropT -= h;
+    if (R.dropT <= 0) { const o = R.stopQ.shift(); deliver(o); planNext(); }
+  } else if (R.state === 'toStore') {
+    if (moveRider(h)) { R.retBatch = null; if (R.job) { R.state = 'packing'; R.packT = R.job.orders.length * CONFIG.PACK_S_PER_ORDER; } else R.state = 'idle'; }
+  }
+  if (S.t >= CONFIG.SHIFT_S && !S.over) { S.t = CONFIG.SHIFT_S; S.over = true; S.results = computeResults(); S.evq.push({ type: 'over' }); }
+}
+/** Advance the game by dt game seconds (sub-steps of 1 s keep it accurate). */
+function stepGame(dt) {
+  if (!S.started || S.paused || S.over) return;
+  let rem = dt; while (rem > 1e-9 && !S.over) { const h = Math.min(1, rem); tick(h); rem -= h; }
+}
+
+// ---- 4 RULES: live stats, results, lessons ----
+function liveStats() {
+  const s = S.stats, res = s.delivered + s.cancelled;
+  return { earn: s.earn, onTimePct: res ? Math.round(100 * s.onTime / res) : null, km: s.km, idle: s.idle, profitPerOrder: res ? s.app / res : null };
+}
+function computeResults() {
+  const C = CONFIG, s = S.stats, res = s.delivered + s.cancelled;
+  const onTimePct = res ? 100 * s.onTime / res : 0, ppo = res ? s.app / res : 0, hourly = s.earn / (C.SHIFT_S / 3600);
+  const star1 = s.delivered >= C.STAR1_DELIVERED, star2 = star1 && onTimePct >= C.STAR2_ONTIME && ppo >= C.STAR2_PROFIT;
+  const star3 = star2 && onTimePct >= C.STAR3_ONTIME && ppo >= C.STAR3_PROFIT && hourly >= C.STAR3_HOURLY;
+  const stars = star3 ? 3 : star2 ? 2 : star1 ? 1 : 0;
+  const score = Math.round(s.earn + s.app + C.SCORE_PER_STAR * stars);
+  return { delivered: s.delivered, cancelled: s.cancelled, onTime: s.onTime, onTimePct, ppo, hourly, earn: s.earn, app: s.app, stars, met: [star1, star2, star3], score, lessons: pickLessons() };
+}
+/** Build candidate lessons from what happened, rank by relevance, keep exactly 3. */
+function pickLessons() {
+  const C = CONFIG, s = S.stats, cp = cfgParams(), L = [], done = S.orders.filter(o => o.status === 'delivered');
+  const add = (id, rel, p) => L.push({ id, rel, p: Object.assign({}, cp, p) });
+  const worst = done.reduce((w, o) => (!w || o.money.appProfit < w.money.appProfit) ? o : w, null);
+  if (worst && worst.money.appProfit < 0) add('worst', 60 + Math.min(30, -worst.money.appProfit / 2), { tile: tileName(worst.tile), loss: -worst.money.appProfit, km: (worst.ride / 1000).toFixed(1), basket: worst.basket });
+  const multi = s.batches.filter(b => b.n >= 2);
+  if (multi.length) {
+    const solo = multi.reduce((a, b) => a + b.solo, 0), act = multi.reduce((a, b) => a + b.outM + b.retM, 0), pct = solo ? Math.round(100 * (solo - act) / solo) : 0;
+    if (pct >= 5) add('batchGood', 72, { pct, sav: ((solo - act) / 1000).toFixed(1) }); else add('batchBad', 74, { pct: Math.max(1, -pct) });
+  } else if (done.length >= 4) add('noBatch', 58, {});
+  const laters = done.filter(o => !o.onTime && o.batchPos >= 2).length;
+  if (laters) add('late', 62 + Math.min(20, laters * 5), { n: laters });
+  const totM = s.outM + s.retM;
+  if (totM > 0 && s.retM / totM >= 0.3) add('empty', 50 + 40 * s.retM / totM, { pct: Math.round(100 * s.retM / totM), km: (s.retM / 1000).toFixed(1) });
+  if (s.idle / C.SHIFT_S >= 0.1) add('idle', 40 + Math.min(40, 100 * s.idle / C.SHIFT_S), { min: Math.round(s.idle / 60) });
+  const rainLate = done.filter(o => !o.onTime && o.rainTouched).length;
+  if (s.rainLost >= 45 || rainLate) add('rain', 45 + Math.min(35, rainLate * 10 + s.rainLost / 30), { min: Math.max(1, Math.round(s.rainLost / 60)), n: rainLate });
+  const small = done.filter(o => o.basket < C.SMALL_CART_LIMIT).length;
+  if (small >= 2) add('small', 40 + small * 4, { n: small });
+  if (s.cancelled) add('cancel', 55 + Math.min(35, s.cancelled * 10), { n: s.cancelled });
+  if (s.jamLost >= 60) add('traffic', 30 + Math.min(20, s.jamLost / 30), { min: Math.round(s.jamLost / 60) });
+  add('recipe', 12, {}); add('fixed', 11, {}); add('traffic', 10, { min: Math.round(s.jamLost / 60) });
+  L.sort((a, b) => b.rel - a.rel);
+  const out = [], seen = new Set(); for (const l of L) { if (seen.has(l.id)) continue; seen.add(l.id); out.push(l); if (out.length === 3) break; }
+  return out;
+}
+
+/* ========================= 5 SCENE BUILD ============================ */
+/* Three.js only. Reads the game state S but never changes it. Everything is
+   primitive geometry + procedural canvas textures. Instanced meshes keep draw
+   calls low (target well under 150). Shadows are baked blobs, never real-time. */
+const REDUCED = () => window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+const PALETTE = [0xf4a6b8, 0xffd166, 0x4cc9b0, 0xff9f68, 0x8ecae6, 0xc7f464, 0xf6f1e7, 0xd9775a];
+const SKY = [[0, 0x8fd3ff], [0.55, 0xbfe0ff], [0.72, 0xffcf9a], [0.87, 0xff8f5a], [1, 0x35335f]];
+const GROUNDC = [[0, 0xc9bf9a], [0.7, 0xc9a98a], [1, 0x4a4560]];
+
+function createView3D(canvas) {
+  const U = CONFIG.TILE_UNITS, fov = 40, UP = new THREE.Vector3(0, 1, 0);
+  const wx = t => (t - (N - 1) / 2) * U;
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2)); // cap DPR at 2
+  renderer.shadowMap.enabled = false;                                 // no real-time shadows
+  const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(fov, 1, 1, 600);
+  let root = null, W = 300, H = 300;
+  const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _s = new THREE.Vector3(), _p = new THREE.Vector3(), _c = new THREE.Color(), _v = new THREE.Vector3();
+  const lerpStops = (stops, t) => { for (let i = 1; i < stops.length; i++) if (t <= stops[i][0]) { const a = stops[i - 1], b = stops[i], k = (t - a[0]) / (b[0] - a[0]); return new THREE.Color(a[1]).lerp(new THREE.Color(b[1]), k); } return new THREE.Color(stops[stops.length - 1][1]); };
+  function setI(mesh, i, x, y, z, sx, sy, sz, ry, color) {
+    _p.set(x, y, z); _q.setFromAxisAngle(UP, ry || 0); _s.set(sx, sy, sz); _m.compose(_p, _q, _s); mesh.setMatrixAt(i, _m);
+    if (color !== undefined) mesh.setColorAt(i, _c.set(color));
+  }
+  const canvasTex = (w, h, draw) => { const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'), w, h); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t; };
+
+  // ----- all live objects of the current world are kept here so they can be disposed -----
+  let V = {};
+  function disposeRoot() {
+    if (!root) return;
+    root.traverse(o => {
+      if (o.geometry) o.geometry.dispose();
+      const ms = o.material ? (Array.isArray(o.material) ? o.material : [o.material]) : [];
+      ms.forEach(m => { for (const k in m) if (m[k] && m[k].isTexture) m[k].dispose(); m.dispose(); });
+      if (o.isInstancedMesh) o.dispose();
+    });
+    scene.remove(root); root = null;
+  }
+
+  /** Build (or rebuild) the whole 3D town for a world. Old geometry/materials are disposed first. */
+  function buildWorld(world) {
+    disposeRoot(); V = { rainK: 0, k: 0, kT: 0, zoomMap: 1, zoomRide: 1, pan: { x: 0, z: 0 }, panT: { x: 0, z: 0 }, envKey: '', fly: null, hopT: 0, yawRide: 0.7 };
+    root = new THREE.Group(); scene.add(root);
+    const box = new THREE.BoxGeometry(1, 1, 1), cyl = new THREE.CylinderGeometry(1, 1, 1, 8), ico = new THREE.IcosahedronGeometry(1, 0);
+    const lam = (o) => new THREE.MeshLambertMaterial(o);
+    // textures
+    const winTex = canvasTex(64, 64, (g, w, h) => { g.fillStyle = '#fff'; g.fillRect(0, 0, w, h); g.fillStyle = '#35526e'; for (let r = 0; r < 2; r++) for (let c = 0; c < 3; c++) g.fillRect(6 + c * 20, 8 + r * 26, 14, 16); });
+    const winEmi = canvasTex(64, 64, (g, w, h) => { g.fillStyle = '#000'; g.fillRect(0, 0, w, h); g.fillStyle = '#ffd36b'; for (let r = 0; r < 2; r++) for (let c = 0; c < 3; c++) g.fillRect(6 + c * 20, 8 + r * 26, 14, 16); });
+    const signTex = canvasTex(256, 64, (g, w, h) => { g.fillStyle = '#d6ff1f'; g.fillRect(0, 0, w, h); g.strokeStyle = '#000'; g.lineWidth = 6; g.strokeRect(3, 3, w - 6, h - 6); g.fillStyle = '#000'; g.font = '900 34px system-ui,sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('10-MIN STORE', w / 2, h / 2 + 2); });
+    const blobTex = canvasTex(64, 64, (g, w, h) => { const gr = g.createRadialGradient(32, 32, 2, 32, 32, 30); gr.addColorStop(0, 'rgba(0,0,0,.65)'); gr.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = gr; g.fillRect(0, 0, w, h); });
+    const rainSky = new THREE.Color(0x7d8590);
+    V.matHouse = lam({ map: winTex, emissiveMap: winEmi, emissive: 0xffffff, emissiveIntensity: 0 });
+    V.matRoad = new THREE.MeshPhongMaterial({ color: 0x3a3d44, specular: 0x222222, shininess: 12 });
+    V.hemi = new THREE.HemisphereLight(0xffffff, 0xcdbf9a, 1.5); V.sun = new THREE.DirectionalLight(0xffffff, 2.2);
+    root.add(V.hemi, V.sun, V.sun.target);
+    scene.fog = new THREE.Fog(0x8fd3ff, CONFIG.FOG_NEAR, CONFIG.FOG_FAR);
+
+    // ground
+    const ground = new THREE.Mesh(new THREE.PlaneGeometry(400, 400).rotateX(-Math.PI / 2), lam({ color: 0xc9bf9a })); ground.position.y = -0.02; root.add(ground); V.ground = ground;
+    // collect lots
+    const lotsAll = [], houses = [], shops = [], trees = [], blobs = [];
+    world.lots.forEach((L, i) => {
+      const cx = wx(tx_(i)), cz = wx(ty_(i));
+      L.forEach((lot, k) => {
+        const ox = (k & 1 ? 1 : -1) * 3.4, oz = (k & 2 ? 1 : -1) * 3.4, x = cx + ox, z = cz + oz;
+        let lc = 0xd6cdb8;
+        if (lot.type === 'parkTree' || lot.type === 'parkEmpty') lc = 0x6fbf5a; else if (lot.type === 'tree' || lot.type === 'empty') lc = 0x9bc872; else if (lot.type === 'store') lc = 0x8a8f99; else if (lot.type === 'bay') lc = 0x8a8f99;
+        lotsAll.push({ x, z, c: lc });
+        if (lot.type === 'house' || lot.type === 'decor') { houses.push({ x, z, lot }); blobs.push([x, z, 3.6]); }
+        else if (lot.type === 'shop') { shops.push({ x, z, oz, k }); blobs.push([x, z, 3.8]); }
+        else if (lot.type === 'tree') { trees.push({ x: x + 0.3, z: z - 0.2, s: 0.9 }); blobs.push([x + 0.3, z - 0.2, 2.2]); }
+        else if (lot.type === 'parkTree') { trees.push({ x: x - 0.7, z: z - 0.5, s: 1 }, { x: x + 0.7, z: z + 0.6, s: 0.85 }); blobs.push([x - 0.7, z - 0.5, 2.2], [x + 0.7, z + 0.6, 2]); }
+        else if (lot.type === 'store') blobs.push([x, z, 4.2]);
+      });
+    });
+    const nTank = houses.filter(h => h.lot.tank).length;
+    // roads: two strips per tile (instanced), dashes, lots
+    const roadsH = new THREE.InstancedMesh(box, V.matRoad, N * N), roadsV = new THREE.InstancedMesh(box, V.matRoad, N * N);
+    for (let i = 0; i < N * N; i++) { const cx = wx(tx_(i)), cz = wx(ty_(i)); setI(roadsH, i, cx, 0.06, cz, U, 0.12, 3.6, 0); setI(roadsV, i, cx, 0.061, cz, 3.6, 0.12, U, 0); }
+    const dashes = new THREE.InstancedMesh(box, new THREE.MeshBasicMaterial({ color: 0xf2f2f2 }), N * N * 4);
+    for (let i = 0; i < N * N; i++) { const cx = wx(tx_(i)), cz = wx(ty_(i)); setI(dashes, i * 4, cx - 3.2, 0.13, cz, 1.4, 0.02, 0.18, 0); setI(dashes, i * 4 + 1, cx + 3.2, 0.13, cz, 1.4, 0.02, 0.18, 0); setI(dashes, i * 4 + 2, cx, 0.131, cz - 3.2, 0.18, 0.02, 1.4, 0); setI(dashes, i * 4 + 3, cx, 0.131, cz + 3.2, 0.18, 0.02, 1.4, 0); }
+    const lotsM = new THREE.InstancedMesh(box, lam({ color: 0xffffff }), lotsAll.length);
+    lotsAll.forEach((l, i) => setI(lotsM, i, l.x, 0.1, l.z, 3.2, 0.2, 3.2, 0, l.c));
+    // houses
+    const hBody = new THREE.InstancedMesh(box, V.matHouse, houses.length), hRoof = new THREE.InstancedMesh(box, lam({ color: 0x6d6d72 }), houses.length), hTank = new THREE.InstancedMesh(cyl, lam({ color: 0x2f4f7a }), Math.max(1, nTank));
+    let ti = 0;
+    houses.forEach((h, i) => { const hh = h.lot.h; setI(hBody, i, h.x, 0.2 + hh / 2, h.z, 2.4, hh, 2.4, h.lot.rot, PALETTE[h.lot.color]); setI(hRoof, i, h.x, 0.2 + hh + 0.09, h.z, 2.65, 0.18, 2.65, 0, 0x6d6d72); if (h.lot.tank) setI(hTank, ti++, h.x + 0.6, 0.2 + hh + 0.18 + 0.38, h.z + 0.6, 0.38, 0.76, 0.38, 0, 0x2f4f7a); });
+    hTank.count = ti;
+    // shops
+    const sBody = new THREE.InstancedMesh(box, lam({ color: 0xffffff }), Math.max(1, shops.length)), sAwn = new THREE.InstancedMesh(box, lam({ color: 0xffffff }), Math.max(1, shops.length));
+    shops.forEach((s, i) => { setI(sBody, i, s.x, 1.1, s.z, 2.8, 1.8, 2.6, 0, [0xff6b6b, 0x4dabf7, 0xffa94d, 0x69db7c, 0xda77f2, 0xffd43b][i % 6]); setI(sAwn, i, s.x, 1.6, s.z - Math.sign(s.oz) * 1.5, 2.9, 0.12, 0.9, 0, i % 2 ? 0xffffff : 0xc92a2a); });
+    sBody.count = sAwn.count = shops.length;
+    // trees
+    const trunk = new THREE.InstancedMesh(cyl, lam({ color: 0x7a4e2d }), Math.max(1, trees.length)), canopy = new THREE.InstancedMesh(ico, lam({ color: 0xffffff }), Math.max(1, trees.length));
+    trees.forEach((t, i) => { setI(trunk, i, t.x, 0.7, t.z, 0.14, 1.0, 0.14, 0, 0x7a4e2d); setI(canopy, i, t.x, 1.9 * t.s + 0.1, t.z, 0.95 * t.s, 0.95 * t.s, 0.95 * t.s, i, [0x2f9e44, 0x51cf66, 0x37b24d, 0x66a80f][i % 4]); });
+    trunk.count = canopy.count = trees.length;
+    // blob shadows (static) + dynamic slots: [rider, autos..., cow]
+    const nDyn = 2 + CONFIG.N_AUTOS, blobM = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: blobTex, transparent: true, depthWrite: false }), blobs.length + nDyn);
+    blobs.forEach((b, i) => setI(blobM, i, b[0], 0.215, b[1], b[2], 1, b[2], 0)); V.blobM = blobM; V.blobBase = blobs.length;
+    root.add(roadsH, roadsV, dashes, lotsM, hBody, hRoof, hTank, sBody, sAwn, trunk, canopy, blobM);
+    [roadsH, roadsV, dashes, lotsM, hBody, hRoof, hTank, sBody, sAwn, trunk, canopy, blobM].forEach(m => m.frustumCulled = false);
+    V.houseBody = hBody;
+
+    // dark store: building, lime roof, lit sign (2 faces), door, delivery bay
+    const sl = world.lots[STORE_IDX], scx = wx(CONFIG.STORE[0]), scz = wx(CONFIG.STORE[1]);
+    const mk = (g, mat, x, y, z, sx, sy, sz, ry) => { const m = new THREE.Mesh(g, mat); m.position.set(x, y, z); m.scale.set(sx, sy, sz); if (ry) m.rotation.y = ry; root.add(m); return m; };
+    for (let k = 0; k < 4; k++) {
+      const ox = (k & 1 ? 1 : -1) * 3.4, oz = (k & 2 ? 1 : -1) * 3.4, x = scx + ox, z = scz + oz;
+      if (sl[k].type === 'store') {
+        mk(box, lam({ color: 0x262a33 }), x, 1.5, z, 3.0, 2.6, 3.0); mk(box, lam({ color: 0xd6ff1f }), x, 2.9, z, 3.15, 0.25, 3.15);
+        const signMat = new THREE.MeshBasicMaterial({ map: signTex }); mk(box, signMat, x, 2.2, z + 1.55, 2.7, 0.7, 0.1); mk(box, signMat, x + 1.55, 2.2, z, 0.1, 0.7, 2.7);
+        mk(box, new THREE.MeshBasicMaterial({ color: 0xd6ff1f }), x, 0.9, z + 1.52, 1.0, 1.4, 0.05);
+      } else if (sl[k].type === 'bay') {
+        mk(box, new THREE.MeshBasicMaterial({ color: 0xd6ff1f }), x, 0.23, z, 3.0, 0.06, 3.0); mk(box, new THREE.MeshBasicMaterial({ color: 0x111111 }), x, 0.27, z, 0.25, 0.04, 3.0);
+      }
+    }
+    V.storeW = { x: scx, z: scz };
+
+    // jam tint + queued cars, closure barricades
+    const J = CONFIG.JAM_TILES;
+    V.jamTint = new THREE.InstancedMesh(box, new THREE.MeshBasicMaterial({ color: 0xff2b2b, transparent: true, opacity: 0.38, depthWrite: false }), J * 2);
+    V.jamCars = new THREE.InstancedMesh(box, lam({ color: 0xffffff }), J * 4);
+    V.jamTint.frustumCulled = V.jamCars.frustumCulled = false; root.add(V.jamTint, V.jamCars);
+    V.closure = new THREE.Group(); root.add(V.closure); V.closure.visible = false;
+    const bar = lam({ color: 0xff7a00 }), strip = lam({ color: 0xffffff });
+    [-1.2, 1.2].forEach(dz => { const b = new THREE.Mesh(box, bar); b.scale.set(3.4, 0.8, 0.25); b.position.set(0, 0.5, dz); V.closure.add(b); const s = new THREE.Mesh(box, strip); s.scale.set(3.4, 0.18, 0.27); s.position.set(0, 0.65, dz); V.closure.add(s); });
+    const cone = new THREE.Mesh(new THREE.ConeGeometry(0.4, 0.95, 8), bar); cone.position.set(0, 0.55, 0); V.closure.add(cone);
+
+    // cursor, route dots, order discs, pins
+    V.cursor = new THREE.Group(); V.cursor.visible = false; root.add(V.cursor);
+    const cp = new THREE.Mesh(new THREE.PlaneGeometry(9.4, 9.4).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xd6ff1f, transparent: true, opacity: 0.35, depthWrite: false })); cp.position.y = 0.3; V.cursor.add(cp);
+    const ce = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(9.4, 0.4, 9.4)), new THREE.LineBasicMaterial({ color: 0x000000 })); ce.position.y = 0.3; V.cursor.add(ce);
+    V.dots = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.32, 0.32, 0.06, 8), new THREE.MeshBasicMaterial({ color: 0xffffff }), 800); V.dots.count = 0; V.dots.frustumCulled = false; root.add(V.dots);
+    V.discs = new THREE.InstancedMesh(new THREE.CylinderGeometry(1, 1, 0.08, 24), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.9 }), 160); V.discs.count = 0; V.discs.frustumCulled = false; root.add(V.discs);
+    V.pins = new THREE.InstancedMesh(new THREE.ConeGeometry(0.8, 2.4, 8).rotateX(Math.PI), new THREE.MeshBasicMaterial({ color: 0xffffff }), 128); V.pins.count = 0; V.pins.frustumCulled = false; root.add(V.pins);
+
+    // rider: scooter + rider + carrier + up to 3 parcel boxes
+    const R = new THREE.Group(); V.rider = R; root.add(R);
+    const part = (g, c, x, y, z, sx, sy, sz, rx, rz) => { const m = new THREE.Mesh(g, lam({ color: c })); m.position.set(x, y, z); m.scale.set(sx, sy, sz); if (rx) m.rotation.x = rx; if (rz) m.rotation.z = rz; R.add(m); return m; };
+    part(box, 0xe03131, 0, 0.55, 0, 0.55, 0.3, 1.5); part(box, 0xe03131, 0, 0.95, 0.7, 0.18, 0.7, 0.14); part(box, 0x222222, 0, 0.95, 0.75, 0.7, 0.08, 0.1);
+    const w1 = part(cyl, 0x111111, 0, 0.3, 0.7, 0.3, 0.16, 0.3, 0, Math.PI / 2), w2 = part(cyl, 0x111111, 0, 0.3, -0.7, 0.3, 0.16, 0.3, 0, Math.PI / 2);
+    part(box, 0x222222, 0, 0.78, -0.2, 0.45, 0.14, 0.6); part(box, 0x1c7ed6, 0, 1.2, -0.1, 0.42, 0.62, 0.3); part(new THREE.SphereGeometry(1, 10, 8), 0xf1c27d, 0, 1.68, -0.02, 0.2, 0.2, 0.2); part(new THREE.SphereGeometry(1, 10, 8), 0xd6ff1f, 0, 1.76, -0.04, 0.25, 0.2, 0.25);
+    part(box, 0x2b2b2b, 0, 1.05, -0.75, 0.8, 0.12, 0.8);
+    V.parcels = [0, 1, 2].map(i => part(box, 0xd6ff1f, 0, 1.3 + i * 0.5, -0.75, 0.7, 0.45, 0.7)); V.parcels.forEach(p => p.visible = false);
+    R.scale.setScalar(1.25);
+
+    // cow (decorative, wanders slowly, never blocks)
+    const cow = new THREE.Group(); root.add(cow); V.cow = { g: cow, x: wx(2), z: wx(2), tx: 2, ty: 2, nx: 2, ny: 2 };
+    const cp2 = (c, x, y, z, sx, sy, sz) => { const m = new THREE.Mesh(box, lam({ color: c })); m.position.set(x, y, z); m.scale.set(sx, sy, sz); cow.add(m); };
+    cp2(0xf7f3ea, 0, 0.8, 0, 0.7, 0.7, 1.4); cp2(0xf7f3ea, 0, 1.0, 0.95, 0.45, 0.45, 0.5); cp2(0x3a2a20, 0.1, 0.95, -0.2, 0.72, 0.4, 0.5); cp2(0x3a2a20, -0.12, 0.3, 0.5, 0.14, 0.6, 0.14); cp2(0x3a2a20, 0.12, 0.3, -0.5, 0.14, 0.6, 0.14);
+    // auto-rickshaws
+    const nA = CONFIG.N_AUTOS, aBody = new THREE.InstancedMesh(box, lam({ color: 0xffc800 }), nA), aRoof = new THREE.InstancedMesh(box, lam({ color: 0x1b1b1b }), nA), aWheel = new THREE.InstancedMesh(cyl, lam({ color: 0x111111 }), nA * 3);
+    [aBody, aRoof, aWheel].forEach(m => { m.frustumCulled = false; root.add(m); });
+    const rr = mulberry32(world.seed + 5); V.autos = []; for (let i = 0; i < nA; i++) { const t0 = (rr() * N * N) | 0; V.autos.push({ x: wx(tx_(t0)), z: wx(ty_(t0)), at: t0, to: t0, speed: 4 + rr() * 2, hd: 0, side: rr() < 0.5 ? 1 : -1 }); }
+    V.aBody = aBody; V.aRoof = aRoof; V.aWheel = aWheel; V.rr = rr;
+    // rain streaks
+    const RP = 450, rp = new Float32Array(RP * 6); for (let i = 0; i < RP; i++) { const x = (rr() - 0.5) * 100, y = rr() * 40, z = (rr() - 0.5) * 100; rp.set([x, y, z, x, y - 1.4, z + 0.2], i * 6); }
+    const rg = new THREE.BufferGeometry(); rg.setAttribute('position', new THREE.BufferAttribute(rp, 3)); V.rain = new THREE.LineSegments(rg, new THREE.LineBasicMaterial({ color: 0xcfe3ff, transparent: true, opacity: 0.6 })); V.rain.frustumCulled = false; V.rain.visible = false; root.add(V.rain); V.rainN = RP;
+    V.rainSky = rainSky;
+    V.pendingEnv = true;
+  }
+
+  // ----- environment (jams, closure) -----
+  function applyEnv(env) {
+    const jams = [...env.jam]; V.jamTint.count = jams.length * 2; V.jamCars.count = jams.length * 4;
+    jams.forEach((t, j) => {
+      const cx = wx(tx_(t)), cz = wx(ty_(t));
+      setI(V.jamTint, j * 2, cx, 0.16, cz, U, 0.02, 3.6, 0, 0xff2b2b); setI(V.jamTint, j * 2 + 1, cx, 0.161, cz, 3.6, 0.02, U, 0);
+      for (let c = 0; c < 4; c++) setI(V.jamCars, j * 4 + c, cx - 3.6 + c * 2.4, 0.55, cz + (c % 2 ? 0.55 : -0.55), 1.9, 0.75, 1.0, 0, [0xe03131, 0x1971c2, 0xf8f9fa, 0x2f9e44, 0xf59f00][(t + c) % 5]);
+    });
+    V.jamTint.instanceMatrix.needsUpdate = true; V.jamCars.instanceMatrix.needsUpdate = true; if (V.jamCars.instanceColor) V.jamCars.instanceColor.needsUpdate = true;
+    if (env.closed >= 0) { V.closure.visible = true; V.closure.position.set(wx(tx_(env.closed)), 0, wx(ty_(env.closed))); } else V.closure.visible = false;
+  }
+
+  // ----- camera -----
+  function fitDist(pitch) { const t = Math.tan(fov / 2 * Math.PI / 180), a = W / H; return Math.max(44 / (t * a), 44 * Math.sin(pitch) / t) * 1.16; }
+  const riderPos = () => {
+    const R = S.rider; let x = tx_(R.at), y = ty_(R.at), hop = 0;
+    if (R.seg) { const f = tx_(R.seg.from), g = ty_(R.seg.from), a = tx_(R.seg.to), b = ty_(R.seg.to); let p = R.seg.prog; if (REDUCED()) { hop = 0.5 * Math.sin(p * Math.PI); p = p >= 0.5 ? 1 : 0; } x = f + (a - f) * p; y = g + (b - g) * p; }
+    return { x, y, hop };
+  };
+  function updateCamera(dt) {
+    const reduced = REDUCED();
+    V.k = reduced ? V.kT : V.k + (V.kT - V.k) * Math.min(1, dt * 5);
+    if (reduced) { V.pan.x = V.panT.x; V.pan.z = V.panT.z; } else { V.pan.x += (V.panT.x - V.pan.x) * Math.min(1, dt * 6); V.pan.z += (V.panT.z - V.pan.z) * Math.min(1, dt * 6); }
+    const k = V.k, rp = riderPos(), rx = wx(rp.x), rz = wx(rp.y);
+    let pitch, yaw, dist, fx, fz;
+    if (V.fly && V.fly.on) { pitch = 0.62; dist = 26; yaw = V.fly.yaw; fx = V.fly.wx; fz = V.fly.wz; }
+    else {
+      const pm = 78 * Math.PI / 180, pr = 42 * Math.PI / 180;
+      pitch = pm + (pr - pm) * k; yaw = (0.7 - 0) * k; dist = fitDist(pm) * V.zoomMap * (1 - k) + 38 * V.zoomRide * k;
+      fx = V.pan.x * (1 - k) + (rx + V.pan.x) * k; fz = V.pan.z * (1 - k) + (rz + V.pan.z) * k;
+    }
+    const lim = U * N / 2; fx = Math.max(-lim, Math.min(lim, fx)); fz = Math.max(-lim, Math.min(lim, fz));
+    V.dist = dist; V.pitch = pitch; V.yaw = yaw;
+    camera.position.set(fx + dist * Math.cos(pitch) * Math.sin(yaw), dist * Math.sin(pitch), fz + dist * Math.cos(pitch) * Math.cos(yaw));
+    camera.lookAt(fx, 0, fz); camera.updateMatrixWorld();
+  }
+  function panBy(dx, dy) { // screen pixels -> world pan (content follows the finger)
+    const wpp = 2 * V.dist * Math.tan(fov / 2 * Math.PI / 180) / H, sy = Math.sin(V.pitch), cy = Math.cos(V.yaw), sn = Math.sin(V.yaw);
+    const rx = cy, rz = -sn, fx = -sn, fz = -cy;
+    const mx = -dx * wpp * rx + dy * wpp * fx / sy, mz = -dx * wpp * rz + dy * wpp * fz / sy;
+    const lim = U * N / 2 * (V.k > 0.5 ? 0.6 : (1 - V.zoomMap) + 0.05);
+    V.panT.x = V.pan.x = Math.max(-lim, Math.min(lim, V.pan.x + mx)); V.panT.z = V.pan.z = Math.max(-lim, Math.min(lim, V.pan.z + mz));
+  }
+  function zoomBy(f) { if (V.k > 0.5) V.zoomRide = Math.max(0.45, Math.min(1.8, V.zoomRide / f)); else V.zoomMap = Math.max(0.3, Math.min(1, V.zoomMap / f)); }
+
+  // ----- per-frame update -----
+  function update(dt, tReal) {
+    const t01 = S.t / CONFIG.SHIFT_S, reduced = REDUCED();
+    if (V.pendingEnv || S.envKey !== V.envKey) { applyEnv(S.env); V.envKey = S.envKey; V.pendingEnv = false; }
+    // rain easing
+    const rt = S.env.rain ? 1 : 0; V.rainK = reduced ? rt : V.rainK + (rt - V.rainK) * Math.min(1, dt * 0.8);
+    const rk = V.rainK, sky = lerpStops(SKY, t01).lerp(V.rainSky, rk * 0.85), gc = lerpStops(GROUNDC, t01);
+    scene.background = sky; scene.fog.color.copy(sky);
+    V.hemi.color.copy(sky).lerp(new THREE.Color(0xffffff), 0.4); V.hemi.groundColor.copy(gc); V.hemi.intensity = (1.5 - 0.7 * t01) * (1 - 0.3 * rk);
+    V.sun.color.copy(lerpStops([[0, 0xffffff], [0.7, 0xffd7a8], [1, 0x7f7fd0]], t01)); V.sun.intensity = (2.3 - 1.3 * t01) * (1 - 0.6 * rk);
+    const el = (62 - 48 * t01) * Math.PI / 180; V.sun.position.set(40 * Math.cos(el) + 10, 60 * Math.sin(el) + 5, 30); V.sun.target.position.set(0, 0, 0);
+    const night = Math.max(0, Math.min(1, (t01 - 0.68) / 0.3)); V.matHouse.emissiveIntensity = night * 1.1 + rk * 0.25;
+    V.ground.material.color.copy(gc).multiplyScalar(1 - 0.15 * rk);
+    V.matRoad.color.setHex(0x3a3d44).lerp(new THREE.Color(0x1f2228), rk); V.matRoad.specular.setHex(0x222222).lerp(new THREE.Color(0x99a6b8), rk); V.matRoad.shininess = 12 + 70 * rk;
+    V.rain.visible = rk > 0.05 && !reduced;
+    if (V.rain.visible) { const a = V.rain.geometry.attributes.position.array, sp = 38 * dt; for (let i = 0; i < V.rainN; i++) { const j = i * 6; a[j + 1] -= sp; a[j + 4] -= sp; if (a[j + 4] < 0) { a[j + 1] += 40; a[j + 4] += 40; } } V.rain.geometry.attributes.position.needsUpdate = true; }
+
+    // rider
+    const R = S.rider, rp = riderPos(); let rwx = wx(rp.x), rwz = wx(rp.y), hd = V.rhd || 0;
+    if (V.fly && V.fly.on) { stepFly(dt); rwx = V.fly.wx; rwz = V.fly.wz; hd = V.fly.hd; V.rider.visible = true; V.parcels.forEach(p => p.visible = false); }
+    else {
+      if (R.seg) { const dx = tx_(R.seg.to) - tx_(R.seg.from), dz = ty_(R.seg.to) - ty_(R.seg.from); hd = Math.atan2(dx, dz); }
+      const n = R.job ? R.job.orders.filter(o => o.status === 'loaded').length : 0; V.parcels.forEach((p, i) => p.visible = i < n);
+      V.rider.visible = true;
+    }
+    V.rhd = hd; V.rider.position.set(rwx, (rp.hop || 0) * 1.2, rwz); V.rider.rotation.y = hd;
+    setI(V.blobM, V.blobBase, rwx, 0.17, rwz, 2.2, 1, 2.2, 0);
+
+    // autos and cow wander (decorative only)
+    const rr = V.rr;
+    V.autos.forEach((a, i) => {
+      if (Math.hypot(a.x - wx(tx_(a.to)), a.z - wx(ty_(a.to))) < 0.4) {
+        a.at = a.to; const opts = DIRS.map(d => [tx_(a.at) + d[0], ty_(a.at) + d[1]]).filter(p => p[0] >= 0 && p[1] >= 0 && p[0] < N && p[1] < N); const pk = opts[(rr() * opts.length) | 0]; a.to = idx(pk[0], pk[1]);
+      }
+      const gx = wx(tx_(a.to)), gz = wx(ty_(a.to)), d = Math.hypot(gx - a.x, gz - a.z) || 1, st = Math.min(d, a.speed * dt);
+      const ux = (gx - a.x) / d, uz = (gz - a.z) / d; a.x += ux * st; a.z += uz * st; a.hd = Math.atan2(ux, uz);
+      const lx = a.x - uz * 0.9 * a.side, lz = a.z + ux * 0.9 * a.side;
+      setI(V.aBody, i, lx, 0.75, lz, 1.2, 0.9, 1.9, a.hd); setI(V.aRoof, i, lx, 1.35, lz, 1.3, 0.14, 1.5, a.hd);
+      const sn = Math.sin(a.hd), cs = Math.cos(a.hd);
+      setI(V.aWheel, i * 3, lx + sn * 0.7, 0.28, lz + cs * 0.7, 0.28, 0.14, 0.28, a.hd + Math.PI / 2); setI(V.aWheel, i * 3 + 1, lx - sn * 0.7 + cs * 0.55, 0.28, lz - cs * 0.7 - sn * 0.55, 0.28, 0.14, 0.28, a.hd); setI(V.aWheel, i * 3 + 2, lx - sn * 0.7 - cs * 0.55, 0.28, lz - cs * 0.7 + sn * 0.55, 0.28, 0.14, 0.28, a.hd);
+      setI(V.blobM, V.blobBase + 1 + i, lx, 0.17, lz, 2.4, 1, 2.4, 0);
+    });
+    V.aBody.instanceMatrix.needsUpdate = V.aRoof.instanceMatrix.needsUpdate = V.aWheel.instanceMatrix.needsUpdate = true;
+    const c = V.cow; if (Math.hypot(c.x - wx(c.nx), c.z - wx(c.ny)) < 0.3) { const o = DIRS.map(d => [c.nx + d[0], c.ny + d[1]]).filter(p => p[0] >= 0 && p[1] >= 0 && p[0] < 3 && p[1] < 3); const pk = o[(rr() * o.length) | 0]; c.nx = pk[0]; c.ny = pk[1]; }
+    { const gx = wx(c.nx) + 1.4, gz = wx(c.ny) - 1.2, d = Math.hypot(gx - c.x, gz - c.z) || 1, st = Math.min(d, 0.9 * dt); const ux = (gx - c.x) / d, uz = (gz - c.z) / d; c.x += ux * st; c.z += uz * st; c.g.position.set(c.x, 0.12, c.z); c.g.rotation.y = Math.atan2(ux, uz); setI(V.blobM, V.blobBase + 1 + CONFIG.N_AUTOS, c.x, 0.17, c.z, 2.2, 1, 2.2, 0); }
+    V.blobM.instanceMatrix.needsUpdate = true;
+    updateCamera(dt);
+  }
+
+  // ----- markers drawn in 3D: active order discs, route dots, flythrough pins -----
+  function setDiscs(list) { const m = V.discs; m.count = list.length; list.forEach((d, i) => setI(m, i, wx(d.x), 0.2, wx(d.y), d.r, 1, d.r, 0, d.color)); m.instanceMatrix.needsUpdate = true; if (m.instanceColor) m.instanceColor.needsUpdate = true; }
+  function setDots(list) { const m = V.dots; m.count = Math.min(list.length, 800); for (let i = 0; i < m.count; i++) { const d = list[i]; setI(m, i, wx(d.x), 0.22, wx(d.y), 1, 1, 1, 0, d.color); } m.instanceMatrix.needsUpdate = true; if (m.instanceColor) m.instanceColor.needsUpdate = true; }
+  function setPins(list) { const m = V.pins; m.count = Math.min(list.length, 128); for (let i = 0; i < m.count; i++) { const d = list[i]; setI(m, i, wx(d.x), 4.8, wx(d.y), 1, 1, 1, 0, d.color); } m.instanceMatrix.needsUpdate = true; if (m.instanceColor) m.instanceColor.needsUpdate = true; }
+  function setCursor(i) { if (i === null || i === undefined) { V.cursor.visible = false; return; } V.cursor.visible = true; V.cursor.position.set(wx(tx_(i)), 0, wx(ty_(i))); }
+
+  // ----- replay flythrough -----
+  function startFly(trail) {
+    const pts = []; trail.forEach(p => { const l = pts[pts.length - 1]; if (!l || l.x !== p.x || l.y !== p.y) pts.push({ x: p.x, y: p.y }); });
+    if (pts.length < 2) pts.push({ x: CONFIG.STORE[0] + 1, y: CONFIG.STORE[1] });
+    V.fly = { on: true, pts, i: 0, f: 0, wx: wx(pts[0].x), wz: wx(pts[0].y), hd: 0, yaw: 0.6, hold: 0 };
+    setDots(pts.map(p => ({ x: p.x, y: p.y, color: 0xd6ff1f })));
+  }
+  function stopFly() { if (V.fly) V.fly.on = false; V.dots.count = 0; V.pins.count = 0; V.discs.count = 0; }
+  function stepFly(dt) {
+    const F = V.fly; if (!F.on) return;
+    const a = F.pts[F.i], b = F.pts[F.i + 1];
+    if (!b) { F.done = true; return; }
+    if (REDUCED()) { F.hold += dt; if (F.hold >= CONFIG.HOP_S * 2) { F.hold = 0; F.i++; } F.wx = wx(F.pts[F.i].x); F.wz = wx(F.pts[F.i].y); }
+    else { F.f += dt * CONFIG.FLY_TILES_PER_S; while (F.f >= 1 && F.pts[F.i + 1]) { F.f -= 1; F.i++; } const A = F.pts[F.i], B = F.pts[F.i + 1] || A; F.wx = wx(A.x + (B.x - A.x) * F.f); F.wz = wx(A.y + (B.y - A.y) * F.f); }
+    const A = F.pts[F.i], B = F.pts[F.i + 1] || A; if (B.x !== A.x || B.y !== A.y) F.hd = Math.atan2(B.x - A.x, B.y - A.y);
+    { const tgt = F.hd + Math.PI - 0.5; let dd = tgt - F.yaw; dd = Math.atan2(Math.sin(dd), Math.cos(dd)); F.yaw = REDUCED() ? 0.7 : F.yaw + dd * Math.min(1, dt * 1.5); } F.prog = F.i / Math.max(1, F.pts.length - 1);
+  }
+
+  function project(tx, ty, h) { // tile float coords -> screen px
+    _v.set(wx(tx), h || 0, wx(ty)).project(camera); return { x: (_v.x * 0.5 + 0.5) * W, y: (-_v.y * 0.5 + 0.5) * H, vis: _v.z < 1 };
+  }
+  return {
+    kind: '3d', buildWorld, project, setDiscs, setDots, setPins, setCursor, startFly, stopFly, panBy, zoomBy,
+    flyDone: () => !!(V.fly && V.fly.on && V.fly.done), flyProg: () => (V.fly ? V.fly.prog || 0 : 0),
+    setViewMode(m) { V.kT = m === 'ride' ? 1 : 0; V.panT.x = V.panT.z = 0; },
+    viewMode: () => (V.kT ? 'ride' : 'map'),
+    resize(w, h) { W = Math.max(1, w); H = Math.max(1, h); renderer.setSize(W, H, false); camera.aspect = W / H; camera.updateProjectionMatrix(); },
+    render(dt, tReal) { if (!root) return; update(dt, tReal); renderer.render(scene, camera); },
+    calls: () => renderer.info.render.calls,
+    dispose() { disposeRoot(); renderer.dispose(); }
+  };
+}
+
+/* ============ 2D FALLBACK VIEW (same interface as the 3D view) ============ */
+function createView2D(canvas) {
+  const g = canvas.getContext('2d'); let W = 300, H = 300, ts = 30, ox = 0, oy = 0, discs = [], dots = [], pins = [], cursor = null, fly = null;
+  const hex = c => '#' + c.toString(16).padStart(6, '0');
+  const P = tile => ({ x: ox + (tile.x + 0.5) * ts, y: oy + (tile.y + 0.5) * ts });
+  function draw() {
+    g.clearRect(0, 0, W, H); g.fillStyle = '#9bc872'; g.fillRect(0, 0, W, H);
+    for (let i = 0; i < N * N; i++) {
+      const x = ox + tx_(i) * ts, y = oy + ty_(i) * ts, L = S.world.lots[i];
+      g.fillStyle = PARK_IDX.has(i) ? '#5fae4e' : '#d6cdb8'; g.fillRect(x, y, ts, ts);
+      for (let k = 0; k < 4; k++) { const t = L[k].type; if (t === 'house' || t === 'decor') { g.fillStyle = '#' + PALETTE[L[k].color].toString(16).padStart(6, '0'); g.fillRect(x + (k & 1 ? 0.66 : 0.08) * ts, y + (k & 2 ? 0.66 : 0.08) * ts, ts * 0.26, ts * 0.26); } else if (t === 'tree' || t === 'parkTree') { g.fillStyle = '#2f9e44'; g.beginPath(); g.arc(x + (k & 1 ? 0.79 : 0.21) * ts, y + (k & 2 ? 0.79 : 0.21) * ts, ts * 0.1, 0, 7); g.fill(); } }
+      g.fillStyle = '#3a3d44'; g.fillRect(x, y + ts * 0.32, ts, ts * 0.36); g.fillRect(x + ts * 0.32, y, ts * 0.36, ts);
+      if (S.env.jam.has(i)) { g.fillStyle = 'rgba(255,40,40,.45)'; g.fillRect(x, y + ts * 0.32, ts, ts * 0.36); g.fillRect(x + ts * 0.32, y, ts * 0.36, ts); }
+      if (i === S.env.closed) { g.strokeStyle = '#ff7a00'; g.lineWidth = 4; g.beginPath(); g.moveTo(x + 4, y + 4); g.lineTo(x + ts - 4, y + ts - 4); g.moveTo(x + ts - 4, y + 4); g.lineTo(x + 4, y + ts - 4); g.stroke(); }
+      if (i === STORE_IDX) { g.fillStyle = '#d6ff1f'; g.fillRect(x + ts * 0.3, y + ts * 0.3, ts * 0.4, ts * 0.4); g.strokeStyle = '#000'; g.lineWidth = 2; g.strokeRect(x + ts * 0.3, y + ts * 0.3, ts * 0.4, ts * 0.4); g.fillStyle = '#000'; g.font = '800 ' + Math.max(12, ts * 0.3) + 'px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('S', x + ts / 2, y + ts / 2 + 1); }
+    }
+    discs.forEach(d => { const p = P(d); g.fillStyle = hex(d.color); g.globalAlpha = 0.8; g.beginPath(); g.arc(p.x, p.y, ts * 0.22, 0, 7); g.fill(); g.globalAlpha = 1; });
+    dots.forEach(d => { const p = P(d); g.fillStyle = hex(d.color); g.beginPath(); g.arc(p.x, p.y, Math.max(2, ts * 0.06), 0, 7); g.fill(); });
+    pins.forEach(d => { const p = P(d); g.fillStyle = hex(d.color); g.strokeStyle = '#000'; g.lineWidth = 2; g.beginPath(); g.arc(p.x, p.y, ts * 0.2, 0, 7); g.fill(); g.stroke(); });
+    const rp = riderTile2D(), p = P(rp); g.fillStyle = '#e03131'; g.strokeStyle = '#000'; g.lineWidth = 3; g.beginPath(); g.arc(p.x, p.y, ts * 0.2, 0, 7); g.fill(); g.stroke(); g.fillStyle = '#d6ff1f'; g.fillRect(p.x - ts * 0.08, p.y - ts * 0.08, ts * 0.16, ts * 0.16);
+    if (cursor !== null) { g.strokeStyle = '#000'; g.lineWidth = 4; g.strokeRect(ox + tx_(cursor) * ts + 2, oy + ty_(cursor) * ts + 2, ts - 4, ts - 4); }
+  }
+  return {
+    kind: '2d', buildWorld() { }, resize(w, h) { W = w; H = h; canvas.width = w; canvas.height = h; ts = Math.min(w, h) / N; ox = (w - ts * N) / 2; oy = (h - ts * N) / 2; },
+    render(dt) { if (fly) { fly.t += dt; } draw(); }, project: (x, y) => ({ x: ox + (x + 0.5) * ts, y: oy + (y + 0.5) * ts, vis: true }),
+    setDiscs: l => { discs = l; }, setDots: l => { dots = l; }, setPins: l => { pins = l; }, setCursor: c => { cursor = c; }, panBy() { }, zoomBy() { }, setViewMode() { }, viewMode: () => 'map',
+    startFly(trail) { fly = { t: 0 }; dots = trail.map(p => ({ x: p.x, y: p.y, color: 0xd6ff1f })); }, stopFly() { fly = null; dots = []; pins = []; discs = []; },
+    flyDone: () => !!(fly && fly.t > 6), flyProg: () => (fly ? Math.min(1, fly.t / 6) : 0), calls: () => 0, dispose() { }
+  };
+}
+function riderTile2D() { const R = S.rider; let x = tx_(R.at), y = ty_(R.at); if (R.seg) { const p = R.seg.prog; x = tx_(R.seg.from) + (tx_(R.seg.to) - tx_(R.seg.from)) * p; y = ty_(R.seg.from) + (ty_(R.seg.to) - ty_(R.seg.from)) * p; } return { x, y }; }
+
+/* ===================== 6 RENDER LOOP + 7 UI AND INPUT ===================== */
+const $ = id => document.getElementById(id);
+let view = null;
+const UI = { mode: 'map', cursor: null, markers: new Map(), tags: new Map(), rows: new Map(), flts: [], banners: new Map(), hudT: 0, last: 0, fly: false, rowSig: '', theme: 'auto', seed: 1 };
+const housePos = i => { const q = S.world.orderQuad[i]; return { x: tx_(i) + (q & 1 ? 0.34 : -0.34), y: ty_(i) + (q & 2 ? 0.34 : -0.34) }; };
+const money = v => (v < 0 ? '-₹' : '₹') + Math.abs(Math.round(v));
+const say = txt => { const l = $('live'); l.textContent = ''; setTimeout(() => { l.textContent = txt; }, 30); };
+function store(k, v) { try { if (v === undefined) return localStorage.getItem(CONFIG.STORAGE_KEY + '.' + k); localStorage.setItem(CONFIG.STORAGE_KEY + '.' + k, v); } catch (e) { return null; } }
+
+/* ---- language and theme ---- */
+function applyLang() {
+  document.documentElement.lang = LANG; const cp = cfgParams();
+  document.querySelectorAll('[data-i18n]').forEach(el => { el.textContent = T(el.dataset.i18n, cp); });
+  $('f1').textContent = T('f1', cp); $('f2').textContent = T('f2', cp); $('f3').textContent = T('f3', cp);
+  $('bPause').setAttribute('aria-label', S && S.paused ? T('start') : T('paused')); $('bRestart').setAttribute('aria-label', 'Restart');
+  $('bHelp').setAttribute('aria-label', T('howBtn')); $('bView').setAttribute('aria-label', T(UI.mode === 'ride' ? 'viewRide' : 'viewMap'));
+  $('kbdHelp').textContent = T('intro4'); $('selLang').value = LANG; UI.rowSig = '';
+  $('bPause').title = T('paused'); $('bView').title = T(UI.mode === 'ride' ? 'viewRide' : 'viewMap'); $('bHelp').title = T('howBtn');
+  $('bRestart').title = '↻'; refreshHud(true); if ($('mHelp').classList.contains('on')) showHelp(); if ($('mEnd').classList.contains('on') && S.results) showEnd();
+}
+function applyTheme() { const r = document.documentElement; if (UI.theme === 'auto') r.removeAttribute('data-theme'); else r.setAttribute('data-theme', UI.theme); }
+function toggleTheme() { const dark = document.documentElement.getAttribute('data-theme') === 'dark' || (UI.theme === 'auto' && matchMedia('(prefers-color-scheme: dark)').matches); UI.theme = dark ? 'light' : 'dark'; applyTheme(); store('theme', UI.theme); }
+
+/* ---- markers over the 3D scene (HTML, so text stays sharp) ---- */
+function ringColor(left) { return left > 300 ? '#2c9f4a' : left > 120 ? '#e08a00' : '#d6202c'; }
+function ensureMarker(o) {
+  let m = UI.markers.get(o.id); if (m) return m;
+  const d = document.createElement('div'); d.className = 'mk';
+  d.innerHTML = '<button type="button" tabindex="-1"><span class="ring"><i></i><b class="badge"></b></span><span class="pill"></span></button>';
+  d.querySelector('button').addEventListener('click', e => { e.stopPropagation(); onOrderTap(o.id); });
+  d.querySelector('button').addEventListener('pointerdown', e => e.stopPropagation());
+  $('markers').appendChild(d); m = { el: d, ring: d.querySelector('.ring'), i: d.querySelector('i'), badge: d.querySelector('.badge'), pill: d.querySelector('.pill'), btn: d.querySelector('button') };
+  UI.markers.set(o.id, m); return m;
+}
+function syncMarkers(text) {
+  const live = new Set();
+  for (const o of S.orders) {
+    if (o.status === 'delivered' || o.status === 'cancelled') continue; live.add(o.id);
+    const m = ensureMarker(o), hp = housePos(o.tile), p = view.project(hp.x, hp.y, 4.4);
+    m.el.style.display = (p.vis && !UI.fly) ? '' : 'none'; m.el.style.transform = 'translate(' + p.x.toFixed(1) + 'px,' + p.y.toFixed(1) + 'px)';
+    if (text) {
+      const left = o.placedAt + CONFIG.DEADLINE_S - S.t, bi = S.batch.indexOf(o.id), late = left < 0;
+      m.ring.style.setProperty('--p', late ? 100 : Math.max(0, left / CONFIG.DEADLINE_S * 100).toFixed(1)); m.ring.style.setProperty('--rc', ringColor(left));
+      m.i.textContent = (late ? '!' : '') + fmtSigned(left); m.pill.textContent = '₹' + o.basket + ' · ' + (o._dist !== undefined ? o._dist : '') + ' m';
+      m.badge.textContent = bi >= 0 ? (bi + 1) : (o.status !== 'open' ? (o.batchPos || '') : ''); m.badge.style.display = m.badge.textContent ? '' : 'none';
+      m.el.classList.toggle('sel', bi >= 0 || o.status !== 'open');
+      m.btn.setAttribute('aria-label', tileName(o.tile) + ' ₹' + o.basket + ' ' + o._dist + ' m ' + fmtSigned(left));
+    }
+  }
+  for (const [id, m] of UI.markers) if (!live.has(id)) { m.el.remove(); UI.markers.delete(id); }
+  // JAM / CLOSED text tags so colour is never the only cue
+  const want = new Map(); S.env.jam.forEach(t => want.set('j' + t, { t, txt: T('tagJam'), cls: '' })); if (S.env.closed >= 0) want.set('c' + S.env.closed, { t: S.env.closed, txt: T('tagClosed'), cls: 'cl' });
+  for (const [k, e] of UI.tags) if (!want.has(k) || e.txt !== want.get(k).txt) { e.el.remove(); UI.tags.delete(k); }
+  for (const [k, w] of want) {
+    let e = UI.tags.get(k); if (!e) { const el = document.createElement('span'); el.className = 'tag ' + w.cls; el.textContent = (w.cls ? '🚧 ' : '🚗 ') + w.txt; $('markers').appendChild(el); e = { el, txt: w.txt }; UI.tags.set(k, e); }
+    const p = view.project(tx_(w.t), ty_(w.t), 0.5); e.el.style.display = (p.vis && !UI.fly) ? '' : 'none'; e.el.style.left = p.x.toFixed(1) + 'px'; e.el.style.top = p.y.toFixed(1) + 'px';
+  }
+}
+function spawnFloat(tile, txt, late) {
+  const el = document.createElement('div'); el.className = 'flt' + (late ? ' late' : ''); el.textContent = txt; $('floaters').appendChild(el);
+  UI.flts.push({ el, hp: housePos(tile), t0: performance.now() });
+}
+function syncFloats(now) {
+  UI.flts = UI.flts.filter(f => {
+    const a = (now - f.t0) / 1600; if (a >= 1) { f.el.remove(); return false; }
+    const p = view.project(f.hp.x, f.hp.y, 5.5), rise = REDUCED() ? 0 : a * 46;
+    f.el.style.transform = 'translate(' + (p.x - 30).toFixed(1) + 'px,' + (p.y - 20 - rise).toFixed(1) + 'px)'; f.el.style.opacity = a < 0.75 ? 1 : (1 - a) * 4; return true;
+  });
+}
+
+/* ---- HUD refresh (about 5 times a second) ---- */
+function pathDots(from, tiles, color, out) {
+  let cx = tx_(from), cy = ty_(from);
+  for (const t of tiles) { const nx = tx_(t), ny = ty_(t); out.push({ x: (cx + nx) / 2, y: (cy + ny) / 2, color }); out.push({ x: nx, y: ny, color }); cx = nx; cy = ny; }
+}
+function riderStatus() {
+  const R = S.rider;
+  switch (R.state) {
+    case 'idle': return T('stIdle'); case 'toStore': return T('stToStore'); case 'packing': return T('stPack', { s: Math.ceil(R.packT) });
+    case 'riding': return T('stRide', { n: R.job.orders.indexOf(R.stopQ[0]) + 1, tile: tileName(R.stopQ[0].tile) });
+    default: return T('stDrop', { tile: R.stopQ[0] ? tileName(R.stopQ[0].tile) : '' });
+  }
+}
+function refreshHud(force) {
+  if (!S) return; const st = liveStats(), cp = cfgParams();
+  $('vEarn').textContent = '₹' + Math.round(st.earn); $('vOnTime').textContent = st.onTimePct === null ? '—' : st.onTimePct + '%'; $('vKm').textContent = st.km.toFixed(1) + ' km';
+  $('vIdle').textContent = fmtT(st.idle); $('vProfit').textContent = st.profitPerOrder === null ? '—' : money(st.profitPerOrder);
+  $('vProfit').className = st.profitPerOrder !== null && st.profitPerOrder < 0 ? 'bad' : '';
+  $('vClock').textContent = fmtT(S.t) + ' / ' + fmtT(CONFIG.SHIFT_S); $('barFill').style.width = (100 * S.t / CONFIG.SHIFT_S).toFixed(1) + '%'; $('barShift').setAttribute('aria-valuenow', Math.floor(S.t / 60));
+  $('vPace').textContent = S.pace + 'x'; $('status').textContent = riderStatus();
+  // distance tags
+  const act = activeOrders(); act.forEach(o => { o._dist = distanceTag(o); });
+  // order list (reuse elements so keyboard focus is kept)
+  const ul = $('olist'), openIds = new Set(act.map(o => o.id));
+  for (const [id, r] of UI.rows) if (!openIds.has(id)) { r.li.remove(); UI.rows.delete(id); }
+  if (!act.length) { if (!UI.rows.has(0)) { const li = document.createElement('li'); li.className = 'mute'; li.textContent = T('noOrders'); ul.appendChild(li); UI.rows.set(0, { li }); } } else if (UI.rows.has(0)) { UI.rows.get(0).li.remove(); UI.rows.delete(0); }
+  act.forEach(o => {
+    let r = UI.rows.get(o.id);
+    if (!r) { const li = document.createElement('li'), b = document.createElement('button'); b.type = 'button'; b.className = 'orow'; b.innerHTML = '<span class="l1"></span><span class="l2"></span>'; b.addEventListener('click', () => onOrderTap(o.id)); li.appendChild(b); ul.appendChild(li); r = { li, b, l1: b.firstChild, l2: b.lastChild }; UI.rows.set(o.id, r); }
+    const left = o.placedAt + CONFIG.DEADLINE_S - S.t, bi = S.batch.indexOf(o.id), late = left < 0;
+    r.l1.textContent = T('house') + ' ' + tileName(o.tile) + ' · ₹' + o.basket + ' · ' + o._dist + ' m';
+    r.l2.textContent = (late ? '⚠ ' + T('lateBy') + ' ' + fmtT(-left) : '⏱ ' + fmtT(left) + ' ' + T('left')) + ' · ' + (bi >= 0 ? T('inBatch', { n: bi + 1 }) : o.status === 'open' ? T('tapAdd') : T(o.status));
+    r.b.setAttribute('aria-pressed', bi >= 0 ? 'true' : 'false'); r.l2.style.color = late ? 'var(--bad)' : ''; if (o.status !== 'open') r.b.disabled = true; else r.b.disabled = false;
+  });
+  // keep list in placement order
+  act.forEach(o => { const r = UI.rows.get(o.id); if (r && r.li.parentNode === ul) ul.appendChild(r.li); });
+  $('vCount').textContent = act.length;
+  // route preview for the batch
+  renderRoute();
+  $('sheetSum').textContent = S.batch.length ? T('summary', { n: S.batch.length, max: CONFIG.MAX_BATCH }) : T('summaryNone');
+  const go = $('bGo'); go.disabled = !canGo(); go.textContent = T('go');
+  $('bPause').textContent = S.paused && S.started ? '▶' : 'II'; $('pausedTag').style.display = (S.paused && S.started && !S.over) ? 'block' : 'none';
+  // banners
+  const names = { rain: 'evRain', rush: 'evRush', closure: 'evClosure' }, icon = { rain: '🌧', rush: '⚡', closure: '🚧' };
+  for (const n of ['rain', 'rush', 'closure']) {
+    const on = S.flags[n]; let b = UI.banners.get(n);
+    if (on && !b) { const el = document.createElement('div'); el.className = 'ban ' + n; $('banners').appendChild(el); b = el; UI.banners.set(n, el); }
+    if (!on && b) { b.remove(); UI.banners.delete(n); }
+    if (on && b) b.textContent = icon[n] + ' ' + T(names[n], { tile: tileName(S.sched.events.closure.tile) }) + ' · ' + T('evLeft', { t: fmtT(S.sched.events[n].end - S.t) });
+  }
+  syncMarkers(true);
+  // 3D helpers: discs under active orders + route dots
+  const discs = act.map(o => { const hp = housePos(o.tile), bi = S.batch.indexOf(o.id), left = o.placedAt + CONFIG.DEADLINE_S - S.t; return { x: hp.x, y: hp.y, r: 2.0, color: bi >= 0 ? 0xd6ff1f : (o.status !== 'open' ? 0x74c0fc : left < 0 ? 0xff4d4d : 0xffffff) }; });
+  if (!UI.fly) view.setDiscs(discs);
+  if (!UI.fly) {
+    const dots = [], pv = previewBatch(S.mode);
+    if (pv) { let cur = STORE_IDX; pv.legs.forEach(l => { pathDots(cur, l, 0xd6ff1f, dots); if (l.length) cur = l[l.length - 1]; }); pathDots(cur, pv.back, 0xb0b0b0, dots); }
+    const R = S.rider; if (R.job && (R.state === 'riding' || R.state === 'dropping')) { let cur = R.seg ? R.seg.to : R.at; if (R.seg) dots.push({ x: tx_(R.seg.to), y: ty_(R.seg.to), color: 0xff6ec7 }); pathDots(cur, R.path, 0xff6ec7, dots); if (R.path.length) cur = R.path[R.path.length - 1]; R.stopQ.slice(1).forEach(o => { const p = findPath(S.env, cur, o.tile, R.job.mode) || []; pathDots(cur, p, 0xff6ec7, dots); cur = o.tile; }); }
+    view.setDots(dots);
+  }
+}
+function renderRoute() {
+  const box = $('routeBox'), cp = cfgParams();
+  if (!S.batch.length) { box.innerHTML = ''; const p = document.createElement('div'); p.className = 'mute'; p.textContent = T('batchEmpty', cp); box.appendChild(p); return; }
+  const pf = previewBatch('fast'), ps = previewBatch('short'), cur = S.mode === 'fast' ? pf : ps;
+  const sig = [S.mode, LANG, S.batch.join(','), Math.round(S.t / 5), S.ver].join('|'); if (sig === UI.rowSig) return; UI.rowSig = sig;
+  const lab = (p, key) => T(key) + ' · ' + (p.outM) + ' m · ' + fmtT(p.seconds);
+  let h = '<div class="seg" role="group"><button type="button" data-m="fast" aria-pressed="' + (S.mode === 'fast') + '">' + lab(pf, 'fastest') + '</button><button type="button" data-m="short" aria-pressed="' + (S.mode === 'short') + '">' + lab(ps, 'shortest') + '</button></div>';
+  h += '<div class="stop">' + T('routeSum', { out: cur.outM, back: cur.backM, time: fmtT(cur.seconds) }) + '</div>';
+  if (cur.free > 1) h += '<div class="stop warn">' + T('busyFree', { t: fmtT(cur.free) }) + '</div>';
+  cur.stops.forEach((s, i) => { h += '<div class="stop ' + (s.late ? 'bad' : 'ok') + '">' + (s.late ? '⚠ ' : '✔ ') + T('eta', { n: i + 1, tile: tileName(s.order.tile), t: fmtT(s.arriveIn) }) + ' — ' + (s.late ? T('lateTag', { s: fmtT(-s.spare) }) : T('onTimeTag', { s: fmtT(s.spare) })) + '</div>'; });
+  h += '<button type="button" class="btn" id="bClear">' + T('clear') + '</button>';
+  box.innerHTML = h;
+  box.querySelectorAll('[data-m]').forEach(b => b.addEventListener('click', () => { S.mode = b.dataset.m; UI.rowSig = ''; refreshHud(); }));
+  $('bClear').addEventListener('click', () => { S.batch = []; S.ver++; UI.rowSig = ''; refreshHud(); });
+}
+
+/* ---- player actions ---- */
+function onOrderTap(id) {
+  if (!S.started || S.over) return;
+  const ok = toggleBatch(id); UI.rowSig = '';
+  if (!ok) { const o = orderById(id); if (o && o.status === 'open' && S.batch.length >= CONFIG.MAX_BATCH) say(T('summary', { n: S.batch.length, max: CONFIG.MAX_BATCH })); }
+  else { const o = orderById(id), bi = S.batch.indexOf(id); say(tileName(o.tile) + ': ' + (bi >= 0 ? T('inBatch', { n: bi + 1 }) : T('tapAdd'))); }
+  refreshHud();
+}
+function doGo() { if (go(S.mode)) { UI.rowSig = ''; $('sheet').classList.remove('open'); $('sheetToggle').setAttribute('aria-expanded', 'false'); refreshHud(); } }
+function togglePause() { if (!S.started || S.over) return; S.paused = !S.paused; applyLang(); }
+function toggleView() { UI.mode = UI.mode === 'map' ? 'ride' : 'map'; view.setViewMode(UI.mode); $('bView').textContent = UI.mode === 'map' ? '🗺' : '🛵'; $('bView').setAttribute('aria-label', T(UI.mode === 'ride' ? 'viewRide' : 'viewMap')); $('bView').title = $('bView').getAttribute('aria-label'); say($('bView').title); }
+function openModal(id) { $(id).classList.add('on'); const b = $(id).querySelector('.btn.pri,.btn'); if (b) b.focus(); }
+function closeModal(id) { $(id).classList.remove('on'); }
+
+function showHelp() {
+  const cp = cfgParams(), ex = (title, b, m, on) => {
+    const mo = orderMoney(b, m, on, false);
+    return '<div class="ex"><h3>' + title + '</h3><div>' + T('exLine', { b, m, ot: T(on ? 'exOn' : 'exLate') }) + '</div><div>' +
+      (on ? T('exRider', { base: CONFIG.PAY_BASE, dist: mo.distPay, bon: mo.bonus, pay: mo.riderPay }) : T('exRiderL', { base: CONFIG.PAY_BASE, dist: mo.distPay, pay: mo.riderPay })) + '</div><div><b>' +
+      T('exApp', { com: mo.commission, fee: mo.fee, pay: mo.riderPay, ref: mo.refund, fix: mo.fixed, prof: mo.appProfit }) + '</b></div></div>';
+  };
+  $('helpBody').innerHTML = '<h1 id="helpT">' + T('howTitle') + '</h1><ul>' + T('howRules').map(r => '<li>' + r.replace(/\{(\w+)\}/g, (m, k) => cp[k] !== undefined ? cp[k] : m) + '</li>').join('') + '</ul>' +
+    ex(T('ex1'), 500, 800, true) + ex(T('ex2'), 200, 1500, false) + '<p class="mute">' + T('labelInvented') + '</p>';
+  $('bHelpClose').textContent = T('close'); openModal('mHelp');
+}
+
+function showEnd() {
+  const r = S.results, cp = cfgParams(); if (!r) return;
+  const best = parseInt(store('best') || '0', 10) || 0, isBest = r.score > best || !store('best'); if (isBest && !$('mEnd').classList.contains('on')) store('best', String(r.score));
+  const rules = [T('rule1', { n: CONFIG.STAR1_DELIVERED }), T('rule2', { p: CONFIG.STAR2_ONTIME, pr: CONFIG.STAR2_PROFIT }), T('rule3', { p: CONFIG.STAR3_ONTIME, pr: CONFIG.STAR3_PROFIT, h: CONFIG.STAR3_HOURLY })];
+  let h = '<h1 id="endT">' + T('over') + '</h1><div class="stars" role="img" aria-label="' + r.stars + ' / 3">';
+  for (let i = 0; i < 3; i++) h += '<span class="' + (i < r.stars ? 'on' : '') + '">' + (i < r.stars ? '★' : '☆') + '</span>';
+  h += '</div><ul style="list-style:none;padding:0">'; rules.forEach((t, i) => { h += '<li>' + (r.met[i] && r.stars > i ? '✔' : '✘') + ' ★' + (i + 1) + ': ' + t + '</li>'; }); h += '</ul>';
+  h += '<div class="kv"><span>' + T('perHour') + '</span><b>' + money(r.hourly) + '</b><span>' + T('profitOrder') + '</span><b class="' + (r.ppo < 0 ? 'bad' : '') + '">' + money(r.ppo) + '</b>' +
+    '<span>' + T('riderTotal') + '</span><b>' + money(r.earn) + '</b><span>' + T('appTotal') + '</span><b>' + money(r.app) + '</b>' +
+    '<span>' + T('deliveredN') + ' / ' + T('onTimeN') + ' / ' + T('cancelledN') + '</span><b>' + r.delivered + ' / ' + r.onTime + ' / ' + r.cancelled + '</b>' +
+    '<span>' + T('score') + '</span><b>' + r.score + '</b></div><p class="mute">' + T('scoreRule', cp) + ' · ' + T('run', { seed: S.seed }) + '</p>';
+  const nb = parseInt(store('best') || '0', 10) || r.score; h += '<p><b>' + T('best') + ': ' + nb + (nb === r.score ? ' · ' + T('newBest') : '') + '</b></p>';
+  h += '<h3>' + T('lessonsTitle') + '</h3>'; r.lessons.forEach((l, i) => { h += '<div class="lesson"><b>' + (i + 1) + '.</b> ' + T('lessons')[l.id].replace(/\{(\w+)\}/g, (m, k) => l.p[k] !== undefined ? l.p[k] : m) + '</div>'; });
+  h += '<p class="mute">' + T('labelInvented') + '</p><div class="row"><button class="btn pri" id="eReplay">' + T('replay') + '</button><button class="btn" id="eRoute">' + T('route') + '</button><button class="btn" id="eNew">' + T('newShift') + '</button><button class="btn" id="eHow">' + T('howBtn') + '</button></div>';
+  $('endBody').innerHTML = h; openModal('mEnd');
+  $('eReplay').onclick = () => restart(S.seed); $('eNew').onclick = () => restart(randomSeed()); $('eHow').onclick = showHelp; $('eRoute').onclick = startFlythrough;
+}
+
+/* ---- replay flythrough ---- */
+function startFlythrough() {
+  closeModal('mEnd'); UI.fly = true; $('fly').style.display = 'flex'; $('flyInfo').textContent = T('flyInfo') + ' · ' + T('flyMarkers');
+  $('markers').style.display = 'none';
+  const col = o => o.status === 'delivered' ? (o.onTime ? 0x2fb344 : 0xff9f1a) : 0x868e96;
+  const list = S.orders.map(o => { const hp = housePos(o.tile); return { x: hp.x, y: hp.y, color: col(o), r: 2.1 }; });
+  view.setDiscs(list); view.setPins(list); view.startFly(S.trail); $('flyStop').focus();
+}
+function stopFlythrough() { if (!UI.fly) return; UI.fly = false; view.stopFly(); $('fly').style.display = 'none'; $('markers').style.display = ''; showEnd(); }
+
+/* ---- restart / replay ---- */
+const randomSeed = () => 1 + Math.floor(Math.random() * 999999);
+function clearUI() {
+  for (const m of UI.markers.values()) m.el.remove(); UI.markers.clear(); for (const t of UI.tags.values()) t.el.remove(); UI.tags.clear();
+  for (const r of UI.rows.values()) r.li.remove(); UI.rows.clear(); for (const b of UI.banners.values()) b.remove(); UI.banners.clear(); UI.flts.forEach(f => f.el.remove()); UI.flts = []; UI.rowSig = '';
+}
+function restart(seed) {
+  UI.fly = false; if (view) view.stopFly(); $('fly').style.display = 'none'; $('markers').style.display = ''; ['mEnd', 'mHelp', 'mIntro'].forEach(closeModal);
+  clearUI(); newGame(seed); UI.seed = seed; view.buildWorld(S.world); S.started = true; S.paused = false; S.pace = parseFloat($('pace').value) || 1;
+  view.setViewMode(UI.mode); UI.cursor = null; view.setCursor(null); $('cursorInfo').style.display = 'none'; applyLang(); say(T('start'));
+  const q = new URL(location.href); try { history.replaceState(null, '', q.pathname + '?seed=' + seed); } catch (e) { }
+}
+
+/* ---- events from the rules ---- */
+function handleEvents() {
+  while (S.evq.length) {
+    const e = S.evq.shift();
+    if (e.type === 'spawn') { UI.rowSig = ''; say(T('newOrder', { tile: tileName(e.tile), basket: e.basket })); }
+    else if (e.type === 'deliver') { spawnFloat(e.tile, '+₹' + e.pay + (e.onTime ? '' : ' ' + T('plusLate')), !e.onTime); try { if (navigator.vibrate) navigator.vibrate(e.onTime ? 40 : [30, 40, 30]); } catch (x) { } UI.rowSig = ''; say(T('delivered') + ' ' + tileName(e.tile) + ' +₹' + e.pay); }
+    else if (e.type === 'cancel') { UI.rowSig = ''; say(T('cancelTxt', { tile: tileName(e.tile) })); }
+    else if (e.type === 'evStart') { const n = { rain: 'evRain', rush: 'evRush', closure: 'evClosure' }[e.name]; say(T(n, { tile: tileName(S.sched.events.closure.tile) })); refreshHud(); }
+    else if (e.type === 'over') { refreshHud(); showEnd(); }
+  }
+}
+
+/* ---- keyboard cursor ---- */
+function moveCursor(dx, dy) {
+  if (UI.cursor === null) UI.cursor = STORE_IDX; else { const x = Math.max(0, Math.min(N - 1, tx_(UI.cursor) + dx)), y = Math.max(0, Math.min(N - 1, ty_(UI.cursor) + dy)); UI.cursor = idx(x, y); }
+  view.setCursor(UI.cursor); const o = S.orders.find(o => o.tile === UI.cursor && (o.status === 'open' || o.status === 'assigned' || o.status === 'loaded'));
+  const info = T('cur', { tile: tileName(UI.cursor) }) + ': ' + (o ? T('curOrder', { basket: o.basket, m: o._dist }) : UI.cursor === STORE_IDX ? T('curStore') : PARK_IDX.has(UI.cursor) ? T('curPark') : T('curNone'));
+  const ci = $('cursorInfo'); ci.style.display = 'block'; ci.textContent = info; say(info);
+}
+function onKey(e) {
+  const tg = e.target && e.target.tagName; if (tg === 'INPUT' || tg === 'SELECT' || tg === 'TEXTAREA' || e.ctrlKey || e.metaKey || e.altKey) return;
+  if (e.key === 'Escape') { if (UI.fly) stopFlythrough(); else if ($('mHelp').classList.contains('on')) closeModal('mHelp'); return; }
+  if (document.querySelector('.modal.on')) return;
+  const k = e.key;
+  if (k === 'ArrowLeft') moveCursor(-1, 0); else if (k === 'ArrowRight') moveCursor(1, 0); else if (k === 'ArrowUp') moveCursor(0, -1); else if (k === 'ArrowDown') moveCursor(0, 1);
+  else if (k === 'Enter' && tg !== 'BUTTON') { if (UI.cursor !== null) { const o = S.orders.find(o => o.tile === UI.cursor && o.status === 'open'); if (o) onOrderTap(o.id); } }
+  else if (k === 'g' || k === 'G') doGo(); else if (k === 'v' || k === 'V') toggleView(); else if (k === 'p' || k === 'P') togglePause(); else return;
+  if (k.startsWith('Arrow')) e.preventDefault();
+}
+
+/* ---- pointer: drag to pan, pinch / wheel to zoom ---- */
+function setupPointer() {
+  const st = $('stage'), ptrs = new Map(); let lastD = 0, lastM = null;
+  st.addEventListener('pointerdown', e => { if (UI.fly) return; ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY }); try { st.setPointerCapture(e.pointerId); } catch (x) { } lastD = 0; lastM = null; });
+  st.addEventListener('pointermove', e => {
+    if (!ptrs.has(e.pointerId)) return; const p = ptrs.get(e.pointerId), px = p.x, py = p.y; p.x = e.clientX; p.y = e.clientY;
+    if (ptrs.size === 1) view.panBy(e.clientX - px, e.clientY - py);
+    else if (ptrs.size === 2) { const [a, b] = [...ptrs.values()], d = Math.hypot(a.x - b.x, a.y - b.y), m = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }; if (lastD) view.zoomBy(d / lastD); if (lastM) view.panBy(m.x - lastM.x, m.y - lastM.y); lastD = d; lastM = m; }
+  });
+  const up = e => { ptrs.delete(e.pointerId); lastD = 0; lastM = null; };
+  st.addEventListener('pointerup', up); st.addEventListener('pointercancel', up);
+  st.addEventListener('wheel', e => { e.preventDefault(); view.zoomBy(Math.exp(-e.deltaY * 0.0015)); }, { passive: false });
+}
+
+/* ---- main loop ---- */
+function frame(now) {
+  UI.raf = requestAnimationFrame(frame);
+  if (document.hidden) { UI.last = 0; return; } // pause rendering when the tab is hidden
+  const dt = UI.last ? Math.min(0.1, (now - UI.last) / 1000) : 0; UI.last = now;
+  if (S.started && !S.paused && !S.over) stepGame(dt * GAME_PER_REAL * S.pace);
+  handleEvents();
+  view.render(dt, now);
+  UI.hudT -= dt; if (UI.hudT <= 0) { refreshHud(); UI.hudT = 0.2; } else syncMarkers(false);
+  syncFloats(performance.now());
+  if (UI.fly && view.flyDone()) stopFlythrough();
+}
+
+/* ---- boot ---- */
+function boot() {
+  const lp = store('lang'), nav = (navigator.language || 'en').slice(0, 2); LANG = ['en', 'mr', 'hi'].includes(lp) ? lp : (['mr', 'hi'].includes(nav) ? nav : 'en');
+  const th = store('theme'); UI.theme = (th === 'light' || th === 'dark') ? th : 'auto'; applyTheme();
+  let fallback = false;
+  if (window.THREE && !window.__threeFailed) { try { view = createView3D($('gl')); $('map2d').hidden = true; } catch (e) { view = null; } }
+  if (!view) { fallback = true; $('gl').hidden = true; $('map2d').hidden = false; view = createView2D($('map2d')); $('bView').hidden = true; }
+  const q = new URLSearchParams(location.search), seed = parseInt(q.get('seed'), 10) || randomSeed(); UI.seed = seed;
+  newGame(seed); view.buildWorld(S.world);
+  const fit = () => { const r = $('stage').getBoundingClientRect(); view.resize(Math.round(r.width), Math.round(r.height)); };
+  new ResizeObserver(fit).observe($('stage')); fit();
+  // buttons
+  $('bStart').onclick = () => { closeModal('mIntro'); S.started = true; S.paused = false; S.pace = parseFloat($('pace').value) || 1; applyLang(); };
+  $('bIntroHelp').onclick = showHelp; $('bHelp').onclick = showHelp; $('formula').onclick = showHelp; $('bHelpClose').onclick = () => closeModal('mHelp');
+  $('bPause').onclick = togglePause; $('bRestart').onclick = () => restart(randomSeed()); $('bView').onclick = toggleView; $('bGo').onclick = doGo; $('flyStop').onclick = stopFlythrough;
+  $('bTheme').onclick = toggleTheme; $('selLang').onchange = e => { LANG = e.target.value; store('lang', LANG); applyLang(); };
+  $('pace').oninput = e => { S.pace = parseFloat(e.target.value) || 1; $('vPace').textContent = S.pace + 'x'; };
+  $('sheetToggle').onclick = () => { const o = $('sheet').classList.toggle('open'); $('sheetToggle').setAttribute('aria-expanded', o ? 'true' : 'false'); };
+  document.addEventListener('keydown', onKey); setupPointer();
+  document.addEventListener('visibilitychange', () => { UI.last = 0; });
+  applyLang();
+  if (fallback) { const f = $('fallbackMsg'); f.textContent = T('fallback'); f.style.display = 'block'; }
+  window.__rider = { get S() { return S; }, stepGame, restart, view: () => view, calls: () => view.calls(), showEnd };
+  UI.raf = requestAnimationFrame(frame);
+  $('bStart').focus();
+}
+/* Three.js: classic build first (see script tag); if that file is missing, try the ES-module build; else 2D fallback. */
+if (window.THREE || !window.__threeFailed) boot();
+else import('https://cdnjs.cloudflare.com/ajax/libs/three.js/0.160.0/three.module.min.js').then(m => { window.THREE = m; boot(); }).catch(() => { window.__threeFailed = true; boot(); });
+</script>
+</body>
+</html>
